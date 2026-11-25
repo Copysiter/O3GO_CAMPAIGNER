@@ -152,7 +152,6 @@ export function Providers({ children }: { children: ReactNode }) {
             {children}
             <Toaster
               theme={resolvedTheme}
-              richColors
               closeButton
               position="top-center"
               containerAriaLabel={translate(

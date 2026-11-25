@@ -9,7 +9,6 @@ import type {
 import { useI18n } from "@/lib/i18n";
 import { ErrorBox } from "./common";
 import { Checkbox } from "./ui/checkbox";
-import { Input } from "./ui/input";
 
 const fieldNames = ["dst_addr", "field_1", "field_2", "field_3", "field_4", "field_5"];
 
@@ -30,14 +29,10 @@ export function CampaignImportFields({
   upload,
   mappings,
   onChange,
-  defaultRegion,
-  onDefaultRegionChange,
 }: {
   upload: CampaignImportUpload;
   mappings: CampaignImportMapping[];
   onChange: (mappings: CampaignImportMapping[]) => void;
-  defaultRegion: string;
-  onDefaultRegionChange: (region: string) => void;
 }) {
   const { t, locale } = useI18n();
   const sources = upload.sources || [];
@@ -48,7 +43,7 @@ export function CampaignImportFields({
         <h3 className="text-sm font-medium">{t(zip ? "Номера из архива" : "Сопоставление колонок")}</h3>
         <p className="text-xs leading-relaxed text-form-caption">
           {t(zip
-            ? "Все TXT со списками объединены. В каждой строке архива принимается только телефон; text.txt задаёт общее сообщение."
+            ? "TXT-списки объединены: один телефон на строке. Сообщение читается из text.txt или файла вида «BR text.txt», «BR_text.txt», «BR-text.txt». Точное text.txt имеет приоритет."
             : "Выберите телефон и дополнительные поля для каждого листа. Заголовок можно исключить из получателей.")}
         </p>
       </div>
@@ -109,12 +104,6 @@ export function CampaignImportFields({
           </section>
         );
       })}
-      <label className="form-field">
-        <span>{t("Страна для местных номеров")}</span>
-        <Input value={defaultRegion} maxLength={2} placeholder="RU" aria-label={t("Страна для местных номеров")}
-          onChange={(event) => onDefaultRegionChange(event.target.value.replace(/[^a-z]/gi, "").toUpperCase())} />
-        <span className="text-xs font-normal leading-relaxed text-form-caption">{t("Оставьте пустым для международных номеров. Для местного формата укажите код страны, например RU или KZ.")}</span>
-      </label>
       {!!upload.warnings?.length && <ul className="space-y-1 text-xs text-form-caption">{upload.warnings.map((warning, index) => <li key={index}>{t(warning)}</li>)}</ul>}
     </div>
   );
@@ -141,14 +130,19 @@ export function CampaignImportSummary({
   if (error) return <ErrorBox error={error} />;
   if (loading || !preview) return <div role="status" className="flex items-center gap-2 p-3 text-sm text-form-caption"><LoaderCircle size={16} className="animate-spin" />{t("Проверяем номера и определяем GEO…")}</div>;
   const groups = split ? preview.geo_groups : [{ geo: null, count: preview.valid_count }];
+  const withoutGeoCount = preview.geo_groups.reduce((count, group) => count + (group.geo == null ? group.count : 0), 0);
   return (
     <section className="campaign-preview min-w-0 space-y-3 border p-3" aria-label={t("Предпросмотр создаваемых рассылок")}>
       <h3 className="text-sm font-medium">{t("Будут созданы рассылки: {count}", { count: preview.valid_count ? groups.length : 0 })}</h3>
       <p className="text-xs text-form-caption">{t("Принято строк: {valid}. С ошибками: {invalid}.", { valid: preview.valid_count.toLocaleString(locale), invalid: preview.invalid_count.toLocaleString(locale) })}</p>
       {preview.valid_count > 0 && <ul className="form-summary-list divide-y border-y">{groups.map((group, index) => <li key={`${group.geo}-${index}`} className="flex min-w-0 items-start justify-between gap-3 py-2 text-sm">
-        <span className="min-w-0 break-words">{split ? `[${(group.geo || "unknown").toLowerCase()}] ` : ""}{name || t("Без названия")}</span>
+        <span className="min-w-0 break-words">
+          {split ? `[${(group.geo || "unknown").toLowerCase()}] ` : ""}{name || t("Без названия")}
+          {split && group.geo == null && <span className="mt-1 block text-xs text-form-caption">{t("Без GEO")}</span>}
+        </span>
         <span className="shrink-0 tabular-nums">{group.count.toLocaleString(locale)}</span>
       </li>)}</ul>}
+      {!split && withoutGeoCount > 0 && <p className="text-xs text-form-caption">{t("Без GEO: {count}", { count: withoutGeoCount.toLocaleString(locale) })}</p>}
       <p className="text-xs leading-relaxed text-form-caption">{t("Количество строк для отправки. Повторяющиеся номера сохраняются. Рассылки создаются без запуска.")}</p>
       {preview.invalid_count > 0 && <div className="space-y-3">
         <label className="flex min-h-10 cursor-pointer items-center gap-3 text-sm">

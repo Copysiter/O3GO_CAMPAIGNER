@@ -28,6 +28,10 @@ import {
 import { api, type Row, type PageData } from '@/lib/api'
 import { serializeQuery, allowedOperators, type Filter } from '@/lib/filters'
 import type { Resource, Column } from '@/lib/resources'
+import {
+  CAMPAIGN_COMPACT_LAYOUT_REVISION,
+  migrateCampaignCompactColumns,
+} from '@/lib/campaign-compact-columns'
 import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
 import { useI18n } from '@/lib/i18n'
@@ -123,7 +127,8 @@ export function DataTable({
     let nextHidden: string[] = messages ? ['id'] : []
     let nextCompact = defaults.length ? defaults : keys.slice(0, 3)
     try {
-      const p = JSON.parse(localStorage.getItem(`table:${resource.key}`) || 'null')
+      const savedPreferences = JSON.parse(localStorage.getItem(`table:${resource.key}`) || 'null')
+      const p = migrateCampaignCompactColumns(resource.key, savedPreferences, nextCompact)
       if (p) {
         if (p.mode === 'auto' || p.mode === 'scroll' || p.mode === 'compact') nextMode = p.mode
         if (Array.isArray(p.hidden))
@@ -134,6 +139,11 @@ export function DataTable({
           ]
           if (saved.length) nextCompact = saved
         }
+      }
+      if (p !== savedPreferences) {
+        try {
+          localStorage.setItem(`table:${resource.key}`, JSON.stringify(p))
+        } catch {}
       }
       if (messages && p?.version !== 2) {
         nextHidden = [...new Set([...nextHidden, 'id'])]
@@ -168,6 +178,9 @@ export function DataTable({
           mode: nextMode,
           hidden: nextHidden,
           compactKeys: nextCompact,
+          ...(resource.key === 'campaigns'
+            ? { campaignCompactLayoutRevision: CAMPAIGN_COMPACT_LAYOUT_REVISION }
+            : {}),
         }),
       )
     } catch {}

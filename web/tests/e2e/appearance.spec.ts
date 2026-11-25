@@ -19,6 +19,7 @@ for (const theme of ['light', 'dark'] as const) {
       nodes.map((node) => getComputedStyle(node).color),
     )
     const foreground = theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(23, 33, 40)'
+    const buttonForeground = foreground
     for (const color of Object.keys(palette) as Color[]) {
       const primary = rgb(palette[color][theme === 'light' ? 1 : 0])
       const swatch = dialog.locator(`[data-color="${color}"]`)
@@ -31,11 +32,11 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(choice).toHaveCSS('background-color', rgb(materialThemes[theme].colors.sidebar))
       await expect(choice.locator('.theme-mode-icon')).toHaveCSS('color', rgb(materialThemes[theme].colors.text))
       await expect(choice.locator('.theme-choice-title')).toHaveCSS('color', rgb(materialThemes[theme].colors.text))
-      await expect(dialog.getByRole('button', { name: 'Готово', exact: true })).toHaveCSS('color', foreground)
+      await expect(dialog.getByRole('button', { name: 'Готово', exact: true })).toHaveCSS('color', buttonForeground)
       await expect(page.locator('.sidebar-brand svg')).toHaveCSS('color', primary)
       await expect(page.locator('.nav-active')).toHaveCSS('color', primary)
       await expect(page.locator('.user-avatar').first()).toHaveCSS('color', primary)
-      await expect(page.locator('.table-controls [data-variant="default"]')).toHaveCSS('color', foreground)
+      await expect(page.locator('.table-controls [data-variant="default"]')).toHaveCSS('color', buttonForeground)
       if (theme === 'light' && color === 'preset2') {
         await dialog.screenshot({ path: testInfo.outputPath('light-green-appearance.png'), animations: 'disabled' })
       }
@@ -55,7 +56,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('.data-table tbody [role="checkbox"]').first()).toHaveCSS('background-color', primary)
     await expect(page.locator('.data-table tbody [role="checkbox"]').first()).toHaveCSS('color', foreground)
     await page.reload()
-    await expect(page.locator('.table-controls [data-variant="default"]')).toHaveCSS('color', foreground)
+    await expect(page.locator('.table-controls [data-variant="default"]')).toHaveCSS('color', buttonForeground)
     // WebKit can retain stale computed styles inside display:none subtrees.
     // Verify the visible mobile navigation, not the hidden desktop sidebar.
     if (isMobile) await page.getByRole('button', { name: 'Открыть меню', exact: true }).click()

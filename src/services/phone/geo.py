@@ -4,6 +4,8 @@ from typing import Optional
 
 import phonenumbers
 
+from .normalize import normalize_number
+
 
 _PHONE_CHARACTERS = re.compile(r"^[+\d\s().-]+$")
 
@@ -12,6 +14,7 @@ def normalize_phone(raw: str, default_region: Optional[str] = None) -> dict:
     """Return a digits-only E.164 address and an ISO country, if geographical.
 
     Without a selected default region, numbers without '+' are international.
+    Invalid parsed numbers may be repaired by an explicit regional rule.
     Validation checks numbering rules, not whether the subscriber exists.
     """
     value = str(raw or "").strip()
@@ -28,8 +31,7 @@ def normalize_phone(raw: str, default_region: Optional[str] = None) -> dict:
         number = phonenumbers.parse(value, region)
     except phonenumbers.NumberParseException as exc:
         raise ValueError("Не удалось разобрать номер: укажите международный формат") from exc
-    if not phonenumbers.is_valid_number(number):
-        raise ValueError("Номер не соответствует правилам телефонной нумерации")
+    number = normalize_number(number)
     country = phonenumbers.region_code_for_number(number)
     if country == "001":
         country = None

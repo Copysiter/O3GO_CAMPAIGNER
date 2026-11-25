@@ -16,6 +16,7 @@ from services.ai.openrouter import (
     fetch_openrouter_models,
 )
 from services.android import AndroidService
+from services.api_key_access import available_api_keys_statement
 
 
 router = APIRouter()
@@ -45,10 +46,8 @@ async def api_key_option_rows(
     db: Session = Depends(deps.get_db),
     user: models.User = Depends(deps.get_current_active_user)
 ) -> List[models.ApiKey]:
-    filters = [
-        {'field': 'user_id', 'operator': 'eq', 'value': user.id}
-    ] if not user.is_superuser else []
-    return await crud.api_key.get_rows(db, filters=filters, limit=None)
+    result = await db.execute(available_api_keys_statement(user))
+    return result.unique().scalars().all()
 
 
 @router.get('/api_key', response_model=List[schemas.OptionStr])

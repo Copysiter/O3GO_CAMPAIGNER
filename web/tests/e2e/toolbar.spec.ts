@@ -4,7 +4,7 @@ import { setup } from './fixtures'
 const toolbars = '.workspace-header, .page-toolbar, .campaign-actions, .table-controls, .table-selection, .table-pagination'
 
 for (const path of ['/campaigns', '/tags', '/keys', '/users', '/android', '/versions', '/accounts', '/campaigns/101']) {
-  test(`${path} uses the same border-box button size in every toolbar`, async ({ page }, testInfo) => {
+  test(`${path} keeps primary buttons 2px shorter than other toolbar controls`, async ({ page }, testInfo) => {
     await setup(page)
     await page.goto(path)
     await expect(page.locator('.table-controls')).toBeVisible()
@@ -29,7 +29,9 @@ for (const path of ['/campaigns', '/tags', '/keys', '/users', '/android', '/vers
     expect(controls.length).toBeGreaterThanOrEqual(8)
     for (const control of controls) {
       expect(control.boxSizing, control.label || '').toBe('border-box')
-      expect(control.height, `${control.label} (${control.variant})`).toBe(expected)
+      expect(control.height, `${control.label} (${control.variant})`).toBe(
+        expected - (control.variant === 'default' ? 2 : 0),
+      )
       if (control.icon) expect(control.width, control.label || '').toBe(expected)
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
@@ -39,7 +41,7 @@ for (const path of ['/campaigns', '/tags', '/keys', '/users', '/android', '/vers
   })
 }
 
-test('campaign toolbar controls and the actual status badge match the table control height', async ({
+test('campaign toolbar controls remain centered with shorter primary buttons', async ({
   page,
 }, testInfo) => {
   await setup(page)
@@ -63,6 +65,7 @@ test('campaign toolbar controls and the actual status badge match the table cont
             top: box.top,
             bottom: box.bottom,
             height: box.height,
+            variant: node.getAttribute('data-variant'),
             boxSizing: getComputedStyle(node).boxSizing,
           },
         ]
@@ -71,9 +74,11 @@ test('campaign toolbar controls and the actual status badge match the table cont
   expect(controls.length).toBeGreaterThanOrEqual(4)
   for (const control of controls) {
     expect(control.boxSizing).toBe('border-box')
-    expect(Math.abs(control.height - reference.height)).toBeLessThanOrEqual(0.5)
-    expect(Math.abs(control.top - controls[0].top)).toBeLessThanOrEqual(0.5)
-    expect(Math.abs(control.bottom - controls[0].bottom)).toBeLessThanOrEqual(0.5)
+    const expectedHeight = reference.height - (control.variant === 'default' ? 2 : 0)
+    expect(Math.abs(control.height - expectedHeight)).toBeLessThanOrEqual(0.5)
+    const center = (control.top + control.bottom) / 2
+    const referenceCenter = (controls[0].top + controls[0].bottom) / 2
+    expect(Math.abs(center - referenceCenter)).toBeLessThanOrEqual(0.5)
   }
   const back = (await page
     .locator('.campaign-actions a.campaign-toolbar-control[href="/campaigns"]')

@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import math
+import re
 import shutil
 import time
 import zipfile
@@ -11,12 +12,13 @@ from pathlib import Path, PurePosixPath
 from uuid import UUID, uuid4
 
 from core.config import settings
-from services.phone_geo import normalize_phone
+from services.phone import normalize_phone
 
 
 SUPPORTED_FORMATS = {".csv", ".txt", ".xlsx", ".xls", ".zip"}
 CONTACT_FIELDS = ["dst_addr", *(f"field_{i}" for i in range(1, 6))]
 PHONE_HEADERS = {"phone", "phone number", "telephone", "number", "dst_addr", "телефон", "номер", "номер телефона"}
+_ZIP_MESSAGE_SUFFIX = re.compile(r"[\s_-]text\.txt\Z", re.IGNORECASE)
 
 
 class CampaignImportError(ValueError):
@@ -109,6 +111,16 @@ def _source(source_id, name, rows, **extra):
     return {"id": source_id, "name": name, "rows": rows, **extra}
 
 
+def _zip_message_priority(name: str):
+    """Recognize message basenames, preferring text.txt over named variants."""
+    basename = PurePosixPath(name.replace("\\", "/")).name
+    if basename.casefold() == "text.txt":
+        return 0
+    if _ZIP_MESSAGE_SUFFIX.search(basename):
+        return 1
+    return None
+
+
 def _zip_sources(content, warnings):
     all_rows = []
     message = None
@@ -132,12 +144,29 @@ def _zip_sources(content, warnings):
                     continue
                 if not name.lower().endswith(".txt"):
                     warnings.append(f"Пропущен неподдерживаемый файл: {name}")
-                elif PurePosixPath(name).name.lower() == "text.txt":
-                    text_files.append(entry)
                 else:
-                    phone_files.append(entry)
-            if len(text_files) > 1:
-                warnings.append(f"Найдено несколько text.txt; используется первый: {text_files[0].filename}")
+                    priority = _zip_message_priority(name)
+                    if priority is not None:
+                        text_files.append((priority, entry))
+                    else:
+                        phone_files.append(entry)
+            selected_text = None
+            if text_files:
+                best_priority = min(priority for priority, _ in text_files)
+                preferred = [entry for priority, entry in text_files if priority == best_priority]
+                if len(preferred) > 1:
+                    names = "; ".join(entry.filename for entry in preferred)
+                    raise CampaignImportError(
+                        f"Невозможно однозначно выбрать файл сообщения в ZIP: {names}. "
+                        "Оставьте один основной файл с именем text.txt"
+                    )
+                selected_text = preferred[0]
+                for _, entry in text_files:
+                    if entry is not selected_text:
+                        warnings.append(
+                            f"Пропущен файл сообщения {entry.filename}; "
+                            f"используется {selected_text.filename}"
+                        )
             expanded = 0
 
             def read(entry):
@@ -151,8 +180,8 @@ def _zip_sources(content, warnings):
                     raise CampaignImportError("Превышен допустимый распакованный размер ZIP")
                 return _text(body, warnings, zip_mode=True)
 
-            if text_files:
-                message = read(text_files[0])
+            if selected_text is not None:
+                message = read(selected_text)
             for entry in phone_files:
                 for row_number, line in enumerate(read(entry).splitlines(), 1):
                     if not line.strip():

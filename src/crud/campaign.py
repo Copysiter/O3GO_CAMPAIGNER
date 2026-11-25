@@ -131,18 +131,9 @@ class CRUDCampaign(CRUDBase[Campaign, CampaignCreate, CampaignUpdate]):
                      where(*filter_list).order_by(*order_list).
                      offset(skip).limit(limit))
         results = await db.execute(statement=statement)
-        campaigns = results.unique().scalars().all()
-        for campaign in campaigns:
-            campaign.campaign_tags = [
-                campaign_tag for campaign_tag in campaign.campaign_tags if
-                campaign_tag.tag.user_id == user_id
-            ]
-            campaign.keys = [
-                api_key for api_key in campaign.keys if
-                api_key.key.user_id == user_id
-            ]
-            campaign.api_keys = [key.api_key for key in campaign.keys]
-        return campaigns
+        # Assigned relations belong to this campaign even when an administrator
+        # owns the key/tag. Filtering them would let a list-based edit erase them.
+        return results.unique().scalars().all()
 
     async def get_count_by_user(
         self, db: AsyncSession, *, user_id: int, filters: dict = None

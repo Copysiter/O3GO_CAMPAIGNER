@@ -130,14 +130,17 @@ test('automatic table view follows viewport size and reserves ID subtitles for c
         'Настроить колонки',
         'Переключить режим таблицы',
         'Новая рассылка',
-      ].map((name) =>
-        page.locator('.table-controls').getByRole('button', { name, exact: true }).boundingBox(),
-      ),
+      ].map(async (name) => ({
+        name,
+        box: await page.locator('.table-controls').getByRole('button', { name, exact: true }).boundingBox(),
+      })),
     )
-    for (const box of boxes) {
+    for (const { name, box } of boxes) {
       expect(box!.width).toBeGreaterThanOrEqual(44)
-      expect(box!.height).toBeGreaterThanOrEqual(44)
-      expect(Math.abs(box!.y - boxes[0]!.y)).toBeLessThan(1)
+      expect(box!.height).toBe(name === 'Новая рассылка' ? 42 : 44)
+      const center = box!.y + box!.height / 2
+      const referenceCenter = boxes[0].box!.y + boxes[0].box!.height / 2
+      expect(Math.abs(center - referenceCenter)).toBeLessThan(1)
     }
   }
   const controls = page.locator('.table-controls')
@@ -151,7 +154,7 @@ test('automatic table view follows viewport size and reserves ID subtitles for c
     for (const name of ['Обновить таблицу', 'Новая рассылка']) {
       const box = (await controls.getByRole('button', { name, exact: true }).boundingBox())!
       expect(box.width).toBeGreaterThanOrEqual(44)
-      expect(box.height).toBeGreaterThanOrEqual(44)
+      expect(box.height).toBe(name === 'Новая рассылка' ? 42 : 44)
     }
   }
   await page.screenshot({

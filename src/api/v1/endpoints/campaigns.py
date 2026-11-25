@@ -29,6 +29,7 @@ from tasks import prepare_campaign, check_dst_batch
 
 import crud, models, schemas
 from services.android import AndroidService
+from services.api_key_access import available_api_keys_statement, validate_api_keys
 from services.link import create_clicker_task
 
 router = APIRouter()
@@ -154,6 +155,21 @@ def extract_links(msg_template: str, dst_data: Dict) -> List[str]:
     return unique_urls
 
 
+async def validate_campaign_tags(db, user, tag_ids, *, existing_ids=()):
+    """An existing campaign tag can be retained without granting its use elsewhere."""
+    if not tag_ids or user.is_superuser:
+        return
+    if "campaign.assign_tags" not in user.permissions:
+        raise HTTPException(403, "Недостаточно прав для назначения тегов")
+    new_ids = set(tag_ids) - set(existing_ids)
+    if new_ids:
+        allowed = (await db.execute(select(models.Tag.id).where(
+            models.Tag.id.in_(new_ids), models.Tag.user_id == user.id,
+        ))).scalars().all()
+        if len(allowed) != len(new_ids):
+            raise HTTPException(422, "Один из выбранных тегов недоступен")
+
+
 def campaign_list_filters(filters: list, user: models.User) -> list:
     grouped = {"tags": [], "status": [], "api_keys": []}
     result = []
@@ -186,9 +202,9 @@ def campaign_list_filters(filters: list, user: models.User) -> list:
     if grouped["status"]:
         result.append({"field": "status", "operator": "overlaps", "value": grouped["status"]})
     if key_ids := grouped["api_keys"]:
-        key_values = select(models.ApiKey.value).where(models.ApiKey.id.in_(key_ids))
-        if not user.is_superuser:
-            key_values = key_values.where(models.ApiKey.user_id == user.id)
+        key_values = available_api_keys_statement(user).with_only_columns(
+            models.ApiKey.value,
+        ).where(models.ApiKey.id.in_(key_ids))
         result.append({"field": "api_keys", "operator": "in", "value": key_values})
     return result
 
@@ -269,6 +285,11 @@ async def create_campaign(
 
     ts = datetime.utcnow()
     campaign_user_id = campaign_in.user_id if campaign_in.user_id else current_user.id
+    if not current_user.is_superuser:
+        if "campaign.manage" not in current_user.permissions:
+            raise HTTPException(403, "Недостаточно прав для создания кампаний")
+        if campaign_user_id != current_user.id:
+            raise HTTPException(403, "Нельзя создать кампанию другого пользователя")
     can_assign_api_keys = (
         current_user.is_superuser
         or "campaign.assign_api_keys" in current_user.permissions
@@ -280,6 +301,9 @@ async def create_campaign(
         if campaign_user.id != campaign_user_id:
             campaign_user = await crud.user.get(db=db, id=campaign_user_id)
         campaign_api_keys = list(campaign_user.api_keys or []) if campaign_user else []
+
+    campaign_api_keys = await validate_api_keys(db, current_user, campaign_api_keys)
+    await validate_campaign_tags(db, current_user, campaign_in.tags)
 
     campaign_db_in = schemas.CampaignCreate(
         name=campaign_in.name,
@@ -550,7 +574,7 @@ async def delete_campaign_rows(
 async def update_campaign(
     *,
     db: AsyncSession = Depends(deps.get_db),
-    _current_user: models.User = Depends(deps.get_current_active_user),
+    current_user: models.User = Depends(deps.get_current_active_user),
     id: int,
     campaign_in: schemas.CampaignUpdate,
 ) -> Any:
@@ -558,9 +582,33 @@ async def update_campaign(
     Update a campaign.
     """
     campaign = await crud.campaign.get(db=db, id=id)
-    if not campaign:
+    if not campaign or (
+        campaign.user_id != current_user.id and not current_user.is_superuser
+    ):
         raise HTTPException(status_code=404, detail="Campaign not found")
-    campaign = await crud.campaign.update(db=db, db_obj=campaign, obj_in=campaign_in)
+    update_data = campaign_in.model_dump(exclude_unset=True)
+    # Clients assign string values through api_keys, never raw ORM relations.
+    update_data.pop("keys", None)
+    if not current_user.is_superuser:
+        if "campaign.manage" not in current_user.permissions:
+            raise HTTPException(403, "Недостаточно прав для изменения кампаний")
+        if "user_id" in update_data and update_data["user_id"] != campaign.user_id:
+            raise HTTPException(403, "Нельзя изменить владельца кампании")
+        if "campaign.assign_api_keys" not in current_user.permissions:
+            update_data.pop("api_keys", None)
+        if "campaign.assign_tags" not in current_user.permissions:
+            update_data.pop("tags", None)
+    if "tags" in update_data:
+        await validate_campaign_tags(
+            db, current_user, update_data["tags"],
+            existing_ids=[link.tag_id for link in campaign.campaign_tags],
+        )
+    if "api_keys" in update_data:
+        update_data["api_keys"] = await validate_api_keys(
+            db, current_user, update_data["api_keys"],
+            existing_keys=campaign.api_keys,
+        )
+    campaign = await crud.campaign.update(db=db, db_obj=campaign, obj_in=update_data)
     if campaign.create_ts:
         campaign.create_ts = campaign.create_ts.strftime("%Y-%m-%d %H:%M:%S")
     if campaign.start_ts:
@@ -716,7 +764,9 @@ async def read_campaign(
     Get campaign by ID.
     """
     campaign = await crud.campaign.get(db=db, id=id)
-    if not campaign:
+    if not campaign or (
+        campaign.user_id != current_user.id and not current_user.is_superuser
+    ):
         raise HTTPException(status_code=404, detail="Campaign not found")
     return campaign
 

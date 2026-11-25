@@ -186,7 +186,6 @@ export function CampaignForm({
   const [file, setFile] = useState<File | null>(null);
   const [uploaded, setUploaded] = useState<CampaignImportUpload | null>(null);
   const [importMappings, setImportMappings] = useState<CampaignImportMapping[]>([]);
-  const [defaultRegion, setDefaultRegion] = useState("");
   const [excludeInvalid, setExcludeInvalid] = useState(false);
   const [importPreview, setImportPreview] = useState<CampaignImportPreview | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -228,7 +227,6 @@ export function CampaignForm({
   const importPreviewKey = importMode ? JSON.stringify({
     import_id: uploaded?.import_id,
     mappings: importMappings,
-    default_region: defaultRegion || null,
   }) : "";
   useEffect(() => {
     setImportPreview(null);
@@ -528,7 +526,6 @@ export function CampaignForm({
         } else if (importMode) {
           body.import_id = uploaded!.import_id;
           body.mappings = importMappings;
-          body.default_region = defaultRegion || null;
           body.exclude_invalid = excludeInvalid;
           body.split_by_geo = Boolean(values.split_by_geo);
         } else {
@@ -863,9 +860,12 @@ export function CampaignForm({
           <ul className="form-summary-list divide-y border-y">
             {created.campaigns.map((campaign) => (
               <li key={campaign.id} className="flex min-w-0 items-start justify-between gap-3 py-3 text-sm">
-                <Link href={`/campaigns/${campaign.id}`} onClick={onClose} className="min-w-0 break-words text-primary underline-offset-4 hover:underline">
-                  {campaign.name}
-                </Link>
+                <div className="min-w-0 break-words">
+                  <Link href={`/campaigns/${campaign.id}`} onClick={onClose} className="text-primary underline-offset-4 hover:underline">
+                    {campaign.name}
+                  </Link>
+                  {values.split_by_geo && campaign.geo == null && <span className="mt-1 block text-xs text-form-caption">{t("Без GEO")}</span>}
+                </div>
                 <span className="shrink-0 tabular-nums">{campaign.msg_total.toLocaleString(locale)}</span>
               </li>
             ))}
@@ -1141,7 +1141,7 @@ export function CampaignForm({
                       </div>
                       <p className="text-xs leading-relaxed text-form-caption">
                         {t(
-                          "Один файл: CSV, TXT, XLS, XLSX или ZIP. В ZIP — text.txt с общим сообщением и остальные TXT с одним телефоном на строке.",
+                          "Один файл: CSV, TXT, XLS, XLSX или ZIP. В ZIP сообщение читается из text.txt или файла вида «BR text.txt», «BR_text.txt», «BR-text.txt». В списках TXT — один телефон на строке.",
                         )}
                       </p>
                       <div
@@ -1202,11 +1202,6 @@ export function CampaignForm({
                         setImportMappings(mappings);
                         setExcludeInvalid(false);
                         if (mappings[0]) change("data_fields", mappings[0].data_fields);
-                      }}
-                      defaultRegion={defaultRegion}
-                      onDefaultRegionChange={(region) => {
-                        setDefaultRegion(region);
-                        setExcludeInvalid(false);
                       }}
                     />
                   </> : mapping}

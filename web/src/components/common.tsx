@@ -91,7 +91,7 @@ export function StatusBadge({
   tone = 'info',
 }: {
   children: ReactNode
-  tone?: 'info' | 'success' | 'warning' | 'error'
+  tone?: 'info' | 'success' | 'warning' | 'error' | 'neutral'
 }) {
   return (
     <span
@@ -131,15 +131,16 @@ export function Value({
     )
   }
   if (type === 'boolean')
-    return <StatusBadge tone={value ? 'success' : 'warning'}>{t(value ? 'Да' : 'Нет')}</StatusBadge>
+    return <StatusBadge tone={value ? 'success' : field === 'clicked_link' ? 'error' : 'warning'}>{t(value ? 'Да' : 'Нет')}</StatusBadge>
   if (choices) {
     const label = choices.find(([v]) => String(v) === String(value))?.[1] ?? String(value)
-    const error = /ошиб|блок/i.test(label)
+    const neutral = label === 'На паузе' || label === 'Создана'
+    const error = label === 'Остановлена' || /ошиб|блок/i.test(label)
     const success = /доставлено|в работе|актив|доступ/i.test(label)
     return (
       <StatusBadge
         tone={
-          error ? 'error' : /не достав|пауз|останов/i.test(label) ? 'warning' : success ? 'success' : 'info'
+          neutral ? 'neutral' : error ? 'error' : /не достав|пауз|останов/i.test(label) ? 'warning' : success ? 'success' : 'info'
         }
       >
         {t(label)}

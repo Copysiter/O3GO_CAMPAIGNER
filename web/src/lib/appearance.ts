@@ -1,28 +1,28 @@
 import type { Language } from './messages'
 
-// Material colors match native-gray-themes.html. Keep the CSS boot defaults in
-// globals.css in sync so the initial frame has the same surfaces as the app.
+// Keep the CSS boot defaults in globals.css in sync so theme previews and the
+// initial frame have the same surfaces as the app.
 export const materialThemes = {
   light: {
     material: 'Серебро',
     subtitle: 'Серебро · нейтральный серый',
     colors: {
-      canvas: '#bfc3c5',
-      surface: '#cdd0d1',
-      sidebar: '#c3c7c9',
-      topbar: '#c6cacc',
-      heading: '#cbd0d2',
-      toolbar: '#bec3c6',
-      tablehead: '#c3c8ca',
-      footer: '#c2c7c9',
-      'control-top': '#d3d7d9',
-      'control-bottom': '#c3c8cb',
-      field: '#c2c8cb',
-      text: '#2e353a',
-      muted: '#46515a',
-      'edge-dark': '#9aa3a9',
-      'edge-light': '#dde1e3',
-      outer: '#a1a9ae',
+      canvas: '#dedede',
+      surface: '#eeeeee',
+      sidebar: '#e5e5e5',
+      topbar: '#e8e8e8',
+      heading: '#e4e4e4',
+      toolbar: '#dedede',
+      tablehead: '#e4e4e4',
+      footer: '#e2e2e2',
+      'control-top': '#f2f2f2',
+      'control-bottom': '#dfdfdf',
+      field: '#e5e5e5',
+      text: '#303030',
+      muted: '#555555',
+      'edge-dark': '#b6b6b6',
+      'edge-light': '#fafafa',
+      outer: '#bdbdbd',
     },
   },
   dark: {
@@ -57,7 +57,7 @@ export const palette = {
   preset3: ['#e5c565', '#cd2d2d', 'Жёлтый', 'Красный'],
   preset4: ['#56c47d', '#4a535c', 'Зелёный', 'Графитовый'],
 } as const
-export const neutralHover = { dark: '#38393c', light: '#c5c9cb' } as const
+export const neutralHover = { dark: '#38393c', light: '#e3e3e3' } as const
 export type Color = keyof typeof palette
 export type MaterialTheme = keyof typeof materialThemes
 

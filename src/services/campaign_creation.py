@@ -13,6 +13,7 @@ import models
 import schemas
 from core.config import settings
 from models.campaign import CampaignApiKeys, CampaignAndroids, CampaignTags
+from services.api_key_access import validate_api_keys
 from services.campaign_geo_report import extract_report_link
 from services.campaign_import import prepare_import
 
@@ -100,14 +101,9 @@ async def create_from_import(db, user, request):
                 raise HTTPException(422, "Один из выбранных тегов недоступен")
 
         can_assign_keys = user.is_superuser or "campaign.assign_api_keys" in user.permissions
-        keys = list(dict.fromkeys((request.api_keys if can_assign_keys else owner.api_keys) or []))
-        if keys:
-            statement = select(models.ApiKey).where(models.ApiKey.value.in_(keys))
-            if not user.is_superuser:
-                statement = statement.where(models.ApiKey.user_id == user.id)
-            allowed = (await db.execute(statement)).unique().scalars().all()
-            if len(allowed) != len(keys):
-                raise HTTPException(422, "Один из выбранных API-ключей недоступен")
+        keys = await validate_api_keys(
+            db, user, request.api_keys if can_assign_keys else owner.api_keys,
+        )
         all_keys = set(keys)
         for tag in tags:
             all_keys.update(tag.api_keys)
