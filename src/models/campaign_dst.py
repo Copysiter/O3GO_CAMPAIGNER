@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
-    Column, ForeignKey, Integer, String, Text, DateTime, Float, text as sql_text,
+    Column, ForeignKey, Index, Integer, String, Text, DateTime, Float, text as sql_text,
 )
 from sqlalchemy.orm import relationship
 
@@ -42,5 +42,12 @@ class CampaignDst(Base):
     expire_ts = Column(DateTime, index=True)
     sent_ts = Column(DateTime, index=True)
     update_ts = Column(DateTime, index=True)
+
+    __table_args__ = (
+        Index(
+            "ix_campaign_dst_pick", campaign_id, status, id,
+            postgresql_where=attempts > 0,
+        ),
+    )
 
     # campaign = relationship('Campaign', lazy='joined')
