@@ -460,3 +460,38 @@ test('two fixed themes expose four paired accent rectangles and English persists
   })
   await page.screenshot({ path: testInfo.outputPath('layout-english.png'), animations: 'disabled' })
 })
+
+test.describe('UTC clock', () => {
+  test.use({ timezoneId: 'Europe/Moscow' })
+
+  test('header follows server UTC time across midnight', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2030-10-10T12:00:00Z'))
+    await setup(page)
+    await page.route('**/api/v1/auth/test-token', (route) =>
+      route.fulfill({ json: { user, ts: '2026-01-01 23:59:59' } }),
+    )
+    await page.goto('/campaigns')
+    const header = page.locator('.workspace-header')
+    const clock = header.locator('time')
+    await expect(clock).toBeInViewport()
+    await expect(clock).toHaveText('23:59:59 UTC')
+    const time = header.getByText('23:59:59 UTC', { exact: true })
+    const icon = header.locator('.lucide-clock')
+    const sun = header.getByRole('button', { name: 'Включить светлую тему' }).locator('svg')
+    await expect(time).toHaveCSS('font-size', '14px')
+    await expect(time).toHaveCSS('color', 'rgb(255, 255, 255)')
+    await expect(icon).toBeInViewport()
+    const iconBox = (await icon.boundingBox())!
+    const sunBox = (await sun.boundingBox())!
+    expect(iconBox).toMatchObject({ width: sunBox.width, height: sunBox.height })
+    const centerY = (box: { y: number; height: number }) => box.y + box.height / 2
+    const topPadding = 3
+    await expect(header).toHaveCSS('padding-top', `${topPadding}px`)
+    const contentCenter = centerY((await header.boundingBox())!) + topPadding / 2
+    expect(centerY(iconBox)).toBeCloseTo(contentCenter, 0)
+    expect(centerY((await time.boundingBox())!)).toBeCloseTo(contentCenter + 1, 0)
+    await page.clock.setFixedTime(new Date('2030-10-10T12:00:02Z'))
+    await expect(clock).toHaveText('00:00:01 UTC')
+    await expect(clock).toHaveAttribute('datetime', '2026-01-02T00:00:01.000Z')
+  })
+})

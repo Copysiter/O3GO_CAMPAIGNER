@@ -28,8 +28,18 @@ const PreferencesContext = createContext({
 const AuthContext = createContext<{
   session: Session | null
   ready: boolean
+  confirmLogout: boolean
+  setConfirmLogout: (open: boolean) => void
   logout: () => void
-}>({ session: null, ready: false, logout: () => {} })
+  serverClockOffsetMs: number
+}>({
+  session: null,
+  ready: false,
+  confirmLogout: false,
+  setConfirmLogout: () => {},
+  logout: () => {},
+  serverClockOffsetMs: 0,
+})
 export const usePreferences = () => useContext(PreferencesContext)
 export const useAuth = () => useContext(AuthContext)
 function resetTableModes() {
@@ -55,7 +65,9 @@ export function Providers({ children }: { children: ReactNode }) {
       }),
   )
   const [session, updateSession] = useState<Session | null>(null)
+  const [serverClockOffsetMs, setServerClockOffsetMs] = useState(0)
   const [ready, setReady] = useState(false)
+  const [confirmLogout, setConfirmLogout] = useState(false)
   const [preferences, updatePreferences] = useState(defaults)
   const resolvedTheme = preferences.theme
   useEffect(() => {
@@ -120,6 +132,15 @@ export function Providers({ children }: { children: ReactNode }) {
       api('/auth/test-token', { method: 'POST' })
         .then((data) => {
           if (stopped) return
+          if (typeof data.ts === 'string') {
+            // FastAPI returns its UTC timestamp without a time zone.
+            const timestamp = data.ts.replace(' ', 'T')
+            const hasTimezone = /(?:Z|[+-]\d\d:\d\d)$/i.test(timestamp)
+            const serverTime = Date.parse(hasTimezone ? timestamp : timestamp + 'Z')
+            if (Number.isFinite(serverTime)) {
+              setServerClockOffsetMs(serverTime - Date.now())
+            }
+          }
           if (!data.user?.is_active) setSession(null)
           else if (
             JSON.stringify(data.user) !== JSON.stringify(getSession()?.user)
@@ -143,7 +164,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       <AuthContext.Provider
-        value={{ session, ready, logout: () => setSession(null) }}
+        value={{ session, ready, confirmLogout, setConfirmLogout, logout: () => setSession(null), serverClockOffsetMs }}
       >
         <PreferencesContext.Provider
           value={{ preferences, resolvedTheme, setPreferences }}

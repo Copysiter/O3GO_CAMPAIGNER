@@ -3,18 +3,37 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useI18n } from '@/lib/i18n'
 import { useQuery } from '@tanstack/react-query'
-import { Copy, Save } from 'lucide-react'
+import { Copy, LogOut, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, setSession, type Row } from '@/lib/api'
 import { useAuth } from './providers'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { ErrorBox, Loading, Modal } from './common'
+
+function ProfileLogoutButton({ disabled }: { disabled: boolean }) {
+  const { t } = useI18n()
+  const { setConfirmLogout } = useAuth()
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      className="mr-auto"
+      disabled={disabled}
+      onClick={() => setConfirmLogout(true)}
+    >
+      <LogOut size={16} />
+      {t('Выход')}
+    </Button>
+  )
+}
+
 export function ProfileModal({open,onOpenChange}:{open:boolean;onOpenChange:(open:boolean)=>void}) {
   const {t}=useI18n()
   const formId=useId()
   const [pending,setPending]=useState(false)
   return <Modal className="form-surface" open={open} onOpenChange={onOpenChange} title={t('Мой профиль')} footer={<>
+    <ProfileLogoutButton disabled={pending} />
     <Button variant="outline" onClick={()=>onOpenChange(false)}>{t('Закрыть')}</Button>
     <Button form={formId} type="submit" disabled={pending}><Save size={16}/>{pending?t('Сохранение…'):t('Сохранить')}</Button>
   </>}>
@@ -72,6 +91,7 @@ function ProfileForm({ user,embedded,formId,onPendingChange }: { user: Row;embed
   return (
     <div className={embedded?'profile-embedded':'resource-page'}>
       {!embedded && <header className="page-toolbar profile-actions">
+        <ProfileLogoutButton disabled={pending} />
         <Button type="submit" form={formId} disabled={pending}>
           <Save size={16} />
           {pending ? t('Сохранение…') : t('Сохранить')}

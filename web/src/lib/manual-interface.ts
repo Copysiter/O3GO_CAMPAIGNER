@@ -388,8 +388,8 @@ export const manualInterfaceSections: ManualSection[] = [
       {
         type: 'paragraph',
         text: text(
-          'Нажмите значок пользователя внизу бокового меню, чтобы изменить имя, логин или пароль. Оставьте новый пароль пустым, чтобы сохранить прежний. Назначенный администратором персональный внешний API-ключ скрыт в поле доступа к интеграциям. Скопируйте его кнопкой рядом с полем. Для выхода из учётной записи раскройте меню и нажмите значок выхода рядом с профилем.',
-          'Select the user icon at the bottom of the sidebar to change your name, login or password. Leave the new password blank to keep the current one. The personal external API key assigned by your administrator is masked under integration access. Use the adjacent button to copy it. To sign out, expand the menu and select the sign-out icon next to your profile.',
+          'Нажмите значок пользователя внизу бокового меню, чтобы изменить имя, логин или пароль. Оставьте новый пароль пустым, чтобы сохранить прежний. Назначенный администратором персональный внешний API-ключ скрыт в поле доступа к интеграциям. Скопируйте его кнопкой рядом с полем. Чтобы выйти из учётной записи, нажмите «Выход» в профиле или значок выхода в раскрытом боковом меню и подтвердите выход.',
+          'Select the user icon at the bottom of the sidebar to change your name, login or password. Leave the new password blank to keep the current one. The personal external API key assigned by your administrator is masked under integration access. Use the adjacent button to copy it. To sign out, select Sign out in your profile or the sign-out icon in the expanded sidebar, then confirm.',
         ),
       },
       {

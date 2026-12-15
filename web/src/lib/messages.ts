@@ -150,6 +150,7 @@ export const english: Record<string, string> = {
   "Выбрать файлы": "Choose files",
   "Выделение диапазона касанием": "Select a range by touch",
   Выйти: "Sign out",
+  Выход: "Sign out",
   "Выйти из аккаунта?": "Sign out?",
   Выключен: "Off",
   Выключено: "Disabled",

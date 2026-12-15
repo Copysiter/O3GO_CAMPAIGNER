@@ -115,12 +115,8 @@ export const campaignFields: Field[] = [
   }),
   f('order', 'Приоритет', 'number', { default: 1 }),
   f('msg_attempts', 'Попытки отправки', 'number', { default: 1 }),
-  f('msg_sending_timeout', 'Таймаут отправки, сек.', 'number', {
-    default: 3600,
-  }),
-  f('msg_status_timeout', 'Таймаут статуса, сек.', 'number', {
-    default: 86400,
-  }),
+  f('msg_sending_timeout', 'Таймаут отправки, сек.', 'number'),
+  f('msg_status_timeout', 'Таймаут статуса, сек.', 'number'),
   f('follow_limit', 'Лимит переходов', 'number', { default: 0 }),
   f('start_ts', 'Начало (UTC)', 'date'),
   f('stop_ts', 'Завершение (UTC)', 'date'),

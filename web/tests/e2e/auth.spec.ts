@@ -1,5 +1,33 @@
 import { test, expect } from '@playwright/test'
-import { user } from './fixtures'
+import { setup, user } from './fixtures'
+
+for (const view of ['dialog', 'page'] as const) {
+  test(`profile sign-out from the ${view} preserves edits on cancel and clears the session on confirmation`, async ({
+    page,
+    isMobile,
+  }) => {
+    const requests = await setup(page)
+    await page.goto(view === 'dialog' ? '/campaigns' : '/profile')
+    if (view === 'dialog') {
+      if (isMobile) await page.getByRole('button', { name: 'Открыть меню' }).click()
+      await page.getByRole('button', { name: 'Профиль', exact: true }).click()
+    }
+
+    const name = page.getByLabel('Имя', { exact: true })
+    const signOut = page.getByRole('button', { name: 'Выход', exact: true })
+    const confirmation = page.getByRole('dialog', { name: 'Выйти из аккаунта?' })
+    await name.fill('Изменённое имя')
+    await signOut.click()
+    await confirmation.getByRole('button', { name: 'Отмена' }).click()
+    await expect(name).toHaveValue('Изменённое имя')
+
+    await signOut.click()
+    await confirmation.getByRole('button', { name: 'Выйти', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'С возвращением' })).toBeVisible()
+    expect(await page.evaluate(() => localStorage.getItem('campaigner.workspace.session'))).toBeNull()
+    expect(requests.some(r => r.method === 'PUT' && r.path === '/users/me')).toBe(false)
+  })
+}
 
 test('login sends OAuth form data, reports a failed attempt and persists the valid session', async ({
   page,

@@ -9,6 +9,7 @@ import {
   KeyRound,
   Users,
   BookOpen,
+  Clock,
   SlidersHorizontal,
   Menu,
   LogOut,
@@ -42,6 +43,26 @@ const navigation = [
   { key: "users", label: "Пользователи", icon: Users, admin: true },
   { key: "manual", label: "Руководство", icon: BookOpen },
 ];
+function UtcClock() {
+  const { serverClockOffsetMs } = useAuth();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [serverClockOffsetMs]);
+  const timestamp = new Date(now + serverClockOffsetMs).toISOString();
+  return (
+    <time
+      dateTime={timestamp}
+      className="inline-flex items-center gap-2 whitespace-nowrap font-mono text-[14px] leading-4 text-foreground dark:text-white md:mr-3"
+    >
+      <Clock className="size-4 shrink-0 text-primary" aria-hidden="true" />
+      <span className="relative top-px">{timestamp.slice(11, 19)} UTC</span>
+    </time>
+  );
+}
 function BrandIcon({ className = "size-6" }: { className?: string }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" className={`${className} shrink-0 text-primary`} fill="currentColor">
@@ -176,13 +197,12 @@ function WorkspaceBreadcrumb({ path }: { path: string }) {
   );
 }
 export function Shell({ children }: { children: ReactNode }) {
-  const { session, ready, logout } = useAuth();
+  const { session, ready, logout, confirmLogout, setConfirmLogout } = useAuth();
   const { preferences, resolvedTheme, setPreferences } = usePreferences();
   const { t } = useI18n();
   const [settings, setSettings] = useState(false),
     [profile, setProfile] = useState(false),
     [menu, setMenu] = useState(false),
-    [confirmLogout, setConfirmLogout] = useState(false),
     [expanded, setExpanded] = useState(false);
   const path = usePathname();
   useEffect(() => {
@@ -329,10 +349,8 @@ export function Shell({ children }: { children: ReactNode }) {
               </Button>
               <WorkspaceBreadcrumb path={path} />
             </div>
-            <div className="flex items-center gap-1">
-              <span className="mr-3 hidden font-mono text-[11px] text-muted-foreground sm:inline">
-                UTC
-              </span>
+            <div className="flex shrink-0 items-center gap-1">
+              <UtcClock />
               <Button
                 size="icon-sm"
                 variant="ghost"
@@ -440,6 +458,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <Button
                 onClick={() => {
                   logout();
+                  setProfile(false);
                   setConfirmLogout(false);
                 }}
               >

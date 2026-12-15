@@ -264,6 +264,8 @@ test("uploaded CSV previews real columns and sends mapped indexes with an unchan
     page.getByText("Привет, Иван! https://example.com/promo", { exact: true }),
   ).toBeVisible();
   await next(page);
+  await expect(page.getByLabel("Таймаут отправки, сек.", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Таймаут статуса, сек.", { exact: true })).toHaveValue("");
   await page
     .getByLabel("Начало (UTC)", { exact: true })
     .fill("2026-11-03T09:30");
@@ -290,6 +292,8 @@ test("uploaded CSV previews real columns and sends mapped indexes with an unchan
     name: "Uploaded contract",
     status: 0,
     data_file_name: "uploaded-fixture.csv",
+    msg_sending_timeout: null,
+    msg_status_timeout: null,
     start_ts: "2026-11-03T09:30:00",
     stop_ts: "2026-11-04T10:45:00",
   });
