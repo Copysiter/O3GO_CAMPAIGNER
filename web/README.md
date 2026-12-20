@@ -52,6 +52,9 @@ Production работает на порту 3000. Из корня репозит
 
 Веб-интерфейс работает с внутренним API по префиксу `/api/v1`. Мастер загружает файл в `POST /upload/`, получает предпросмотр через `POST /upload/{import_id}/preview` и создаёт рассылки через `POST /campaigns/from-import`. Авторизация — `POST /auth/access-token` с OAuth form-urlencoded, Bearer JWT и периодическая проверка `/auth/test-token`. Сессия хранится под отдельным ключом `campaigner.workspace.session`.
 
+После успешного входа открывается `/campaigns`. Корневой URL и устаревшие
+адреса `/proxies` перенаправляются в этот же раздел; раздела прокси в меню нет.
+
 Списки используют `{data,total}`, `skip`, `limit`, bracket-параметры `filters[0][field/operator/value]` и `orders[0][field/dir]`. Сериализатор находится в `src/lib/filters.ts`. Например:
 
 ```text

@@ -18,5 +18,11 @@ const config: NextConfig = {
   // FastAPI deliberately mixes /resource/ collections and /resource/id actions.
   // Preserve the requested path before the transparent transport handles it.
   skipTrailingSlashRedirect: true,
+  async redirects() {
+    return [
+      { source: "/", destination: "/campaigns", permanent: true },
+      { source: "/proxies/:path*", destination: "/campaigns", permanent: true },
+    ];
+  },
 };
 export default config;

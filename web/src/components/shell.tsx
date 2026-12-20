@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import {
   Layers,
@@ -72,6 +72,7 @@ function BrandIcon({ className = "size-6" }: { className?: string }) {
 }
 function Login({ onSettings }: { onSettings: () => void }) {
   const { t } = useI18n();
+  const router = useRouter();
   const [pending, setPending] = useState(false),
     [error, setError] = useState<unknown>(null);
   return (
@@ -106,6 +107,7 @@ function Login({ onSettings }: { onSettings: () => void }) {
                     }),
                   }),
                 );
+                router.replace("/campaigns");
               } catch (err) {
                 setError(err);
               } finally {
