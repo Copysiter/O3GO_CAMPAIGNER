@@ -1,0 +1,169 @@
+{
+  "01-fields-semicolon.zip": {
+    "files": [
+      "239c97b050.txt",
+      "377401/975f875f27.txt"
+    ],
+    "message": "Здравствуйте, {field_1}!\nВаш город: {field_2}.\n\nПромокод: SPRING",
+    "valid_count": 4,
+    "invalid_count": 0,
+    "rows": [
+      {
+        "dst_addr": "79991234567",
+        "geo": "RU",
+        "field_1": "Анна",
+        "field_2": "Москва"
+      },
+      {
+        "dst_addr": "77011234567",
+        "geo": "KZ",
+        "field_1": "Айжан",
+        "field_2": "Алматы"
+      },
+      {
+        "dst_addr": "79991234567",
+        "geo": "RU",
+        "field_1": "Анна",
+        "field_2": "Москва"
+      },
+      {
+        "dst_addr": "919876543210",
+        "geo": "IN",
+        "field_1": "Фарид",
+        "field_2": "Дели"
+      }
+    ]
+  },
+  "02-two-lists-tab-pipe.zip": {
+    "files": [
+      "7e33935e89.txt",
+      "5b4157/e07d4bc5b3.txt",
+      "6a4e0e/8f261481b8.txt"
+    ],
+    "message": "Добрый день!\nЭтот текст лежит в файле со случайным именем.\n",
+    "valid_count": 4,
+    "invalid_count": 0,
+    "rows": [
+      {
+        "dst_addr": "79991234567",
+        "geo": "RU",
+        "field_1": "Анна",
+        "field_2": "Москва"
+      },
+      {
+        "dst_addr": "77011234567",
+        "geo": "KZ",
+        "field_1": "Айжан",
+        "field_2": "Алматы"
+      },
+      {
+        "dst_addr": "79991234568",
+        "geo": "RU",
+        "field_1": "Борис",
+        "field_2": "Санкт-Петербург"
+      },
+      {
+        "dst_addr": "919876543210",
+        "geo": "IN",
+        "field_1": "Фарид",
+        "field_2": "Дели"
+      }
+    ]
+  },
+  "03-no-message.zip": {
+    "files": [
+      "60b04e3593.txt"
+    ],
+    "message": null,
+    "valid_count": 3,
+    "invalid_count": 0,
+    "rows": [
+      {
+        "dst_addr": "79991234567",
+        "geo": "RU",
+        "field_1": null,
+        "field_2": null
+      },
+      {
+        "dst_addr": "77011234567",
+        "geo": "KZ",
+        "field_1": null,
+        "field_2": null
+      },
+      {
+        "dst_addr": "919876543210",
+        "geo": "IN",
+        "field_1": null,
+        "field_2": null
+      }
+    ]
+  },
+  "04-two-messages.zip": {
+    "files": [
+      "9e799fd1eb.txt",
+      "27b346/19fe22f53e.txt",
+      "c126d8a7fd.txt"
+    ],
+    "error_contains": [
+      "Невозможно однозначно выбрать файл сообщения в ZIP",
+      "27b346/19fe22f53e.txt",
+      "c126d8a7fd.txt"
+    ]
+  },
+  "05-too-many-fields.zip": {
+    "files": [
+      "0d0ba9894d.txt",
+      "373f0a24d7.txt"
+    ],
+    "error_contains": [
+      "больше пяти дополнительных полей",
+      "0d0ba9894d.txt"
+    ]
+  },
+  "06-phone-formats-and-invalid-lines.zip": {
+    "files": [
+      "3a1622892f.txt"
+    ],
+    "message": null,
+    "valid_count": 6,
+    "invalid_count": 2,
+    "rows": [
+      {
+        "dst_addr": "79991234567",
+        "geo": "RU",
+        "field_1": null,
+        "field_2": null
+      },
+      {
+        "dst_addr": "79991234567",
+        "geo": "RU",
+        "field_1": null,
+        "field_2": null
+      },
+      {
+        "dst_addr": "79991234567",
+        "geo": "RU",
+        "field_1": null,
+        "field_2": null
+      },
+      {
+        "dst_addr": "79991234567",
+        "geo": "RU",
+        "field_1": null,
+        "field_2": null
+      },
+      {
+        "dst_addr": "77011234567",
+        "geo": "KZ",
+        "field_1": null,
+        "field_2": null
+      },
+      {
+        "dst_addr": "79991234567",
+        "geo": "RU",
+        "field_1": "Иван",
+        "field_2": null
+      }
+    ]
+  }
+}

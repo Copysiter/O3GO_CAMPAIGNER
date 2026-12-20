@@ -18,7 +18,11 @@ from services.phone import normalize_phone
 SUPPORTED_FORMATS = {".csv", ".txt", ".xlsx", ".xls", ".zip"}
 CONTACT_FIELDS = ["dst_addr", *(f"field_{i}" for i in range(1, 6))]
 PHONE_HEADERS = {"phone", "phone number", "telephone", "number", "dst_addr", "телефон", "номер", "номер телефона"}
-_ZIP_MESSAGE_SUFFIX = re.compile(r"[\s_-]text\.txt\Z", re.IGNORECASE)
+_ZIP_PHONE_RE = re.compile(r"^\+?[0-9 ()\u00a0-]+")
+_ZIP_PHONE_MIN_DIGITS = 7
+_ZIP_PHONE_SHARE = 0.5
+_ZIP_FIELD_DELIMITERS = (";", "\t", "|", ",")
+_ZIP_FIELD_LIMIT = 5
 
 
 class CampaignImportError(ValueError):
@@ -111,14 +115,34 @@ def _source(source_id, name, rows, **extra):
     return {"id": source_id, "name": name, "rows": rows, **extra}
 
 
-def _zip_message_priority(name: str):
-    """Recognize message basenames, preferring text.txt over named variants."""
-    basename = PurePosixPath(name.replace("\\", "/")).name
-    if basename.casefold() == "text.txt":
-        return 0
-    if _ZIP_MESSAGE_SUFFIX.search(basename):
-        return 1
-    return None
+def _zip_phone_prefix(line: str):
+    """Return the phone fragment at the start of a line and its remainder.
+
+    Inside ZIP archives only the phone prefix is a phone number. Everything
+    after it belongs to the optional custom fields.
+    """
+    text = line.lstrip()
+    match = _ZIP_PHONE_RE.match(text)
+    if not match:
+        return None
+    phone = match.group(0).rstrip(" ()\t-")
+    if len(re.sub(r"\D", "", phone)) < _ZIP_PHONE_MIN_DIGITS:
+        return None
+    return phone, text[len(phone):]
+
+
+def _zip_tail_fields(tail):
+    """Use the separator immediately after the phone, preserving empty fields."""
+    # Tabs are separators, so only trim spaces before selecting the delimiter.
+    tail = tail.lstrip(" \u00a0")
+    if not tail:
+        return []
+    if tail[0] in _ZIP_FIELD_DELIMITERS:
+        # The first empty cell precedes the phone/field separator; all other
+        # empty cells are actual fields, including any at the end of the line.
+        row = next(csv.reader([tail], delimiter=tail[0]))
+        return [cell.strip() for cell in row[1:]]
+    return [tail.strip()]
 
 
 def _zip_sources(content, warnings):
@@ -132,7 +156,6 @@ def _zip_sources(content, warnings):
             if sum(entry.file_size for entry in files) > _expanded_limit():
                 raise CampaignImportError("Превышен допустимый распакованный размер ZIP")
             text_files = []
-            phone_files = []
             for entry in files:
                 name = entry.filename.replace("\\", "/")
                 parts = PurePosixPath(name).parts
@@ -145,28 +168,7 @@ def _zip_sources(content, warnings):
                 if not name.lower().endswith(".txt"):
                     warnings.append(f"Пропущен неподдерживаемый файл: {name}")
                 else:
-                    priority = _zip_message_priority(name)
-                    if priority is not None:
-                        text_files.append((priority, entry))
-                    else:
-                        phone_files.append(entry)
-            selected_text = None
-            if text_files:
-                best_priority = min(priority for priority, _ in text_files)
-                preferred = [entry for priority, entry in text_files if priority == best_priority]
-                if len(preferred) > 1:
-                    names = "; ".join(entry.filename for entry in preferred)
-                    raise CampaignImportError(
-                        f"Невозможно однозначно выбрать файл сообщения в ZIP: {names}. "
-                        "Оставьте один основной файл с именем text.txt"
-                    )
-                selected_text = preferred[0]
-                for _, entry in text_files:
-                    if entry is not selected_text:
-                        warnings.append(
-                            f"Пропущен файл сообщения {entry.filename}; "
-                            f"используется {selected_text.filename}"
-                        )
+                    text_files.append(entry)
             expanded = 0
 
             def read(entry):
@@ -180,13 +182,47 @@ def _zip_sources(content, warnings):
                     raise CampaignImportError("Превышен допустимый распакованный размер ZIP")
                 return _text(body, warnings, zip_mode=True)
 
-            if selected_text is not None:
-                message = read(selected_text)
-            for entry in phone_files:
-                for row_number, line in enumerate(read(entry).splitlines(), 1):
-                    if not line.strip():
-                        continue
-                    all_rows.append({"values": [line], "row": row_number, "source": entry.filename})
+            candidates = []
+            for entry in text_files:
+                text = read(entry)
+                lines = [
+                    (row_number, line)
+                    for row_number, line in enumerate(text.splitlines(), 1)
+                    if line.strip()
+                ]
+                if not lines:
+                    continue
+                phone_lines = [line for _, line in lines if _zip_phone_prefix(line) is not None]
+                score = len(phone_lines) / len(lines)
+                candidates.append((entry, text, lines, phone_lines, score))
+
+            number_files = [candidate for candidate in candidates if candidate[4] >= _ZIP_PHONE_SHARE]
+            if not number_files:
+                raise CampaignImportError("В ZIP не найдены непустые TXT-файлы с номерами телефонов")
+            message_files = [candidate for candidate in candidates if candidate[4] < _ZIP_PHONE_SHARE]
+            if len(message_files) > 1:
+                names = "; ".join(candidate[0].filename for candidate in message_files)
+                raise CampaignImportError(
+                    f"Невозможно однозначно выбрать файл сообщения в ZIP: {names}. "
+                    "Оставьте один TXT-файл с текстом сообщения"
+                )
+            if message_files:
+                message = message_files[0][1]
+
+            for entry, _, lines, _, _ in number_files:
+                for row_number, line in lines:
+                    parts = _zip_phone_prefix(line)
+                    if parts is None:
+                        values = [line]
+                    else:
+                        phone, tail = parts
+                        fields = _zip_tail_fields(tail)
+                        if len(fields) > _ZIP_FIELD_LIMIT:
+                            raise CampaignImportError(
+                                f"В строке {row_number} файла {entry.filename} больше пяти дополнительных полей"
+                            )
+                        values = [phone, *fields]
+                    all_rows.append({"values": values, "row": row_number, "source": entry.filename})
                     if len(all_rows) > _row_limit():
                         raise CampaignImportError("Превышено допустимое число строк")
     except CampaignImportError:
@@ -194,7 +230,7 @@ def _zip_sources(content, warnings):
     except (zipfile.BadZipFile, RuntimeError, OSError, NotImplementedError) as exc:
         raise CampaignImportError("Не удалось открыть ZIP: архив повреждён или не поддерживается") from exc
     if not all_rows:
-        raise CampaignImportError("В ZIP не найдены непустые TXT-файлы с номерами")
+        raise CampaignImportError("В ZIP не найдены непустые TXT-файлы с номерами телефонов")
     return [_source("zip-phones", "Номера из ZIP", all_rows)], message
 
 
@@ -271,13 +307,12 @@ def _excel_sources(content, extension):
 def _source_preview(source, zip_mode=False):
     rows = source["rows"]
     column_count = max((len(row["values"]) for row in rows), default=0)
-    header = [value.strip().lower() for value in rows[0]["values"]] if rows else []
+    header = [value.strip().lower() for value in rows[0]["values"]] if rows and not zip_mode else []
     phone_column = next((i for i, value in enumerate(header) if value in PHONE_HEADERS), 0)
     suggested = {field: None for field in CONTACT_FIELDS}
     suggested["dst_addr"] = phone_column
-    if not zip_mode:
-        remaining = [index for index in range(column_count) if index != phone_column]
-        suggested.update({f"field_{i + 1}": column for i, column in enumerate(remaining[:5])})
+    remaining = [index for index in range(column_count) if index != phone_column]
+    suggested.update({f"field_{i + 1}": column for i, column in enumerate(remaining[:5])})
     return {
         "id": source["id"], "name": source["name"], "row_count": len(rows),
         "sample_rows": [row["values"] for row in rows[:5]], "column_count": column_count,
@@ -362,12 +397,12 @@ def prepare_import(import_id, user_id: int, mappings=None, default_region=None) 
     total_rows = 0
     for source in data["sources"]:
         mapping = mapping_by_source.get(source["id"])
-        if data["format"] == "zip":
-            field_map, skip_rows = {"dst_addr": 0}, 0
-        elif mapping:
+        if mapping and data["format"] != "zip":
             field_map, skip_rows = mapping.get("data_fields", {}), mapping.get("skip_rows", 0)
         else:
-            defaults = _source_preview(source)
+            # ZIP rows always contain the phone first and have no header.
+            # Ignore stale mappings that could redirect recipients to a field.
+            defaults = _source_preview(source, zip_mode=data["format"] == "zip")
             field_map, skip_rows = defaults["suggested_fields"], defaults["suggested_skip_rows"]
         phone_column = field_map.get("dst_addr")
         if phone_column is None:
@@ -383,10 +418,10 @@ def prepare_import(import_id, user_id: int, mappings=None, default_region=None) 
             values = original["values"]
             raw_phone = values[phone_column].strip() if phone_column < len(values) else ""
             try:
-                if data["format"] == "zip":
-                    raw_phone = raw_phone.replace(" ", "")
-                    if not raw_phone.removeprefix("+").isdigit():
-                        raise ValueError("В TXT внутри ZIP ожидается только телефон на строке: цифры, начальный + и пробелы")
+                if data["format"] == "zip" and _zip_phone_prefix(raw_phone) is None:
+                    raise ValueError(
+                        "В TXT внутри ZIP строка должна начинаться с телефона: не менее 7 цифр"
+                    )
                 phone = normalize_phone(raw_phone, default_region)
             except ValueError as exc:
                 errors.append({"source": original.get("source", source["name"]), "row": original["row"], "message": str(exc)})

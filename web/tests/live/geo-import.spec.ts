@@ -102,7 +102,7 @@ async function createImport(page: Page, { split, excludeInvalid = false }: { spl
   return { data, body };
 }
 
-async function recipients(page: Page, data: Created) {
+async function recipients(page: Page, data: Created, expectedPhones: string[] = expected.phones) {
   const headers = await authHeaders(page);
   const result: any[] = [];
   for (const campaign of data.campaigns) {
@@ -112,8 +112,9 @@ async function recipients(page: Page, data: Created) {
     expect(payload.total).toBe(campaign.msg_total);
     result.push(...payload.data);
   }
-  expect(result.map((row) => row.dst_addr).sort()).toEqual([...expected.phones].sort());
-  expect(result.filter((row) => row.dst_addr === "79991234567")).toHaveLength(2);
+  expect(result.map((row) => row.dst_addr).sort()).toEqual([...expectedPhones].sort());
+  expect(result.filter((row) => row.dst_addr === "79991234567"))
+    .toHaveLength(expectedPhones.filter((phone) => phone === "79991234567").length);
   return result;
 }
 
@@ -306,7 +307,7 @@ test("E2E-GEO ZIP: invalid lines require explicit exclusion", async ({ page }, i
   await next(page);
   await expect(page.getByRole("alert")).toContainText("Исправьте номера или разрешите пропустить строки с ошибками");
   const { data } = await createImport(page, { split: true, excludeInvalid: true });
-  await recipients(page, data);
+  await recipients(page, data, expected.invalid_zip.phones);
   await downloadAndCheck(page, info, expected.zip_report);
 });
 

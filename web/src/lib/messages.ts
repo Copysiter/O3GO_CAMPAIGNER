@@ -3,10 +3,10 @@ export type Language = "ru" | "en";
 export type TranslationParams = Record<string, string | number>;
 export const english: Record<string, string> = {
   "Выберите один файл CSV, TXT, XLS, XLSX или ZIP": "Choose one CSV, TXT, XLS, XLSX or ZIP file",
-  "Один файл: CSV, TXT, XLS, XLSX или ZIP. В ZIP сообщение читается из text.txt или файла вида «BR text.txt», «BR_text.txt», «BR-text.txt». В списках TXT — один телефон на строке.": "One file: CSV, TXT, XLS, XLSX or ZIP. In a ZIP, the message comes from text.txt or a file such as BR text.txt, BR_text.txt or BR-text.txt. TXT lists contain one phone number per line.",
+  "Один файл: CSV, TXT, XLS, XLSX или ZIP. В ZIP только TXT-файлы распределяются по содержимому: списки телефонов и текст сообщения. Колонки после телефона сохраняются в field_1…field_5.": "One file: CSV, TXT, XLS, XLSX or ZIP. Inside a ZIP, only TXT files are classified by content: phone lists or message text. Columns after the phone are saved as field_1…field_5.",
   "{name} · {count} строк": "{name} · {count} rows",
   "Номера из архива": "Phone numbers from the archive",
-  "TXT-списки объединены: один телефон на строке. Сообщение читается из text.txt или файла вида «BR text.txt», «BR_text.txt», «BR-text.txt». Точное text.txt имеет приоритет.": "TXT lists are combined, with one phone number per line. The message comes from text.txt or a file such as BR text.txt, BR_text.txt or BR-text.txt. The exact filename text.txt takes priority.",
+  "TXT-файлы распознаются по содержимому: списки телефонов объединяются, а текст сообщения выбирается из файла без номеров. Телефон извлекается из начала строки. Колонки после него по порядку сохраняются в field_1…field_5.": "TXT files are classified by content: phone lists are combined, and the message text is taken from the file without phone numbers. The phone is extracted from the beginning of each line. Columns after it are saved in order as field_1…field_5.",
   "Выберите телефон и дополнительные поля для каждого листа. Заголовок можно исключить из получателей.": "Select the phone number and custom fields for each sheet. The header can be excluded from recipients.",
   "Строк: {count}": "Rows: {count}",
   "Первая строка — названия колонок": "The first row contains column names",

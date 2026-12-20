@@ -24,7 +24,8 @@ import { Modal, ErrorBox } from "./common";
 import { Button } from "./ui/button";
 import { WeeklySchedule as Schedule } from "./weekly-schedule";
 import { useI18n } from "@/lib/i18n";
-import { CampaignImportFields, CampaignImportSummary, initialImportMappings } from "./campaign-import";
+import { CampaignImportFields, CampaignImportSummary } from "./campaign-import";
+import { initialImportMappings } from "@/lib/campaign-import-mapping";
 
 const weekDays = [
   "Понедельник",
@@ -1141,7 +1142,7 @@ export function CampaignForm({
                       </div>
                       <p className="text-xs leading-relaxed text-form-caption">
                         {t(
-                          "Один файл: CSV, TXT, XLS, XLSX или ZIP. В ZIP сообщение читается из text.txt или файла вида «BR text.txt», «BR_text.txt», «BR-text.txt». В списках TXT — один телефон на строке.",
+                          "Один файл: CSV, TXT, XLS, XLSX или ZIP. В ZIP только TXT-файлы распределяются по содержимому: списки телефонов и текст сообщения. Колонки после телефона сохраняются в field_1…field_5.",
                         )}
                       </p>
                       <div

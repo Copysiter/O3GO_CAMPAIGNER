@@ -1,7 +1,32 @@
+x-worker: &worker
+  build: .
+  restart: unless-stopped
+  volumes:
+    - ./src/:/app/
+  env_file:
+    - ./.env
+  environment: &worker-environment
+    CELERY_CUSTOM_WORKER_POOL: celery_aio_pool.pool:AsyncIOPool
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    api:
+      condition: service_healthy
+  stop_grace_period: 5m
+  healthcheck:
+    test: [CMD, python, healthcheck.py, worker]
+    interval: 60s
+    timeout: 15s
+    retries: 3
+    start_period: 60s
+
 services:
 
   db:
     image: postgres:12
+    restart: unless-stopped
     command: postgres -c 'max_connections=${POSTGRES_MAX_CONNECTIONS}'
     shm_size: '2g'
     volumes:
@@ -10,129 +35,120 @@ services:
       - ./.env
     ports:
       - '5432:5432'
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   redis:
-     image: redis:7
-     command: ["redis-server", "--save", "", "--appendonly", "no"]
-     volumes:
-       - redis_data:/data
-     ports:
-       - '6379:6379'
+    image: redis:7
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    volumes:
+      - redis_data:/data
+    ports:
+      - '6379:6379'
+    healthcheck:
+      test: [CMD-SHELL, 'redis-cli ping | grep -qx PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   api:
     build:
       context: .
       dockerfile: Dockerfile
     command: python main.py
+    restart: unless-stopped
     volumes:
       - ./src/:/app/
     env_file:
       - ./.env
     tty: true
-    links:
-      - 'db'
-      - 'redis'
     depends_on:
-      - db
-      - redis
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     ports:
       - '5001:8000'
+    healthcheck:
+      test: [CMD, python, healthcheck.py, api]
+      interval: 30s
+      timeout: 10s
+      retries: 4
+      start_period: 60s
 
-  # Celery beat scheduler
+  # Start publishing periodic work only after API initialization and its consumer.
   celery-beat:
     build: .
-    command: celery -A tasks.celery beat --loglevel=info
+    restart: unless-stopped
+    command: python -m celery -A tasks.celery beat --scheduler=beat_scheduler:HealthScheduler --loglevel=info
     volumes:
       - ./src/:/app/
     env_file:
       - ./.env
     depends_on:
-      - db
-      - redis
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+      worker-normal:
+        condition: service_healthy
+    stop_grace_period: 30s
+    healthcheck:
+      test: [CMD, python, healthcheck.py, beat]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
 
-  # Critical queue worker (webhooks)
   worker-critical:
-    build: .
+    <<: *worker
+    command: celery -A tasks.celery worker -Q critical --pool=custom --concurrency=100 --loglevel=info --hostname=worker-critical@%h
     environment:
-      - CELERY_CUSTOM_WORKER_POOL=celery_aio_pool.pool:AsyncIOPool
-    command: celery -A tasks.celery worker -Q critical --pool=custom --concurrency=100 --loglevel=info --hostname=worker-critical
-    volumes:
-      - ./src/:/app/
-    env_file:
-      - ./.env
-    depends_on:
-      - db
-      - redis
+      <<: *worker-environment
+      CELERY_WORKER_NAME: worker-critical
 
-  # Normal queue worker (periodic tasks)
   worker-normal:
-    build: .
+    <<: *worker
+    command: celery -A tasks.celery worker -Q normal --pool=custom --concurrency=30 --loglevel=info --hostname=worker-normal@%h
     environment:
-      - CELERY_CUSTOM_WORKER_POOL=celery_aio_pool.pool:AsyncIOPool
-    command: celery -A tasks.celery worker -Q normal --pool=custom --concurrency=30 --loglevel=info --hostname=worker-normal
-    volumes:
-      - ./src/:/app/
-    env_file:
-      - ./.env
-    depends_on:
-      - db
-      - redis
+      <<: *worker-environment
+      CELERY_WORKER_NAME: worker-normal
 
-  # Background queue worker (coordination)
   worker-background:
-    build: .
+    <<: *worker
+    command: celery -A tasks.celery worker -Q background --pool=custom --concurrency=20 --loglevel=info --hostname=worker-background@%h
     environment:
-      - CELERY_CUSTOM_WORKER_POOL=celery_aio_pool.pool:AsyncIOPool
-    command: celery -A tasks.celery worker -Q background --pool=custom --concurrency=20 --loglevel=info --hostname=worker-background
-    volumes:
-      - ./src/:/app/
-    env_file:
-      - ./.env
-    depends_on:
-      - db
-      - redis
+      <<: *worker-environment
+      CELERY_WORKER_NAME: worker-background
 
-  # Phone check queue worker (webhook batch submission)
   worker-phone-check:
-    build: .
+    <<: *worker
+    command: celery -A tasks.celery worker -Q phone_check --pool=custom --concurrency=50 --loglevel=info --hostname=worker-phone-check@%h
     environment:
-      - CELERY_CUSTOM_WORKER_POOL=celery_aio_pool.pool:AsyncIOPool
-    command: celery -A tasks.celery worker -Q phone_check --pool=custom --concurrency=50 --loglevel=info --hostname=worker-phone-check
-    volumes:
-      - ./src/:/app/
-    env_file:
-      - ./.env
-    depends_on:
-      - db
-      - redis
+      <<: *worker-environment
+      CELERY_WORKER_NAME: worker-phone-check
 
-  # Link processing queue worker
   worker-link-processing:
-    build: .
+    <<: *worker
+    command: celery -A tasks.celery worker -Q link_processing --pool=custom --concurrency=50 --loglevel=info --hostname=worker-link-processing@%h
     environment:
-      - CELERY_CUSTOM_WORKER_POOL=celery_aio_pool.pool:AsyncIOPool
-    command: celery -A tasks.celery worker -Q link_processing --pool=custom --concurrency=50 --loglevel=info --hostname=worker-link-processing
-    volumes:
-      - ./src/:/app/
-    env_file:
-      - ./.env
-    depends_on:
-      - db
-      - redis
+      <<: *worker-environment
+      CELERY_WORKER_NAME: worker-link-processing
 
-  # AI rewrite queue worker
   worker-ai-rewrite:
-    build: .
+    <<: *worker
+    command: celery -A tasks.celery worker -Q ai_rewrite --pool=custom --concurrency=10 --loglevel=info --hostname=worker-ai-rewrite@%h
     environment:
-      - CELERY_CUSTOM_WORKER_POOL=celery_aio_pool.pool:AsyncIOPool
-    command: celery -A tasks.celery worker -Q ai_rewrite --pool=custom --concurrency=10 --loglevel=info --hostname=worker-ai-rewrite
-    volumes:
-      - ./src/:/app/
-    env_file:
-      - ./.env
-    depends_on:
-      - db
-      - redis
+      <<: *worker-environment
+      CELERY_WORKER_NAME: worker-ai-rewrite
 
   # flower:
   #   image: mher/flower
@@ -154,15 +170,37 @@ services:
   #   ports:
   #     - '5555:5555'
 
+  next-web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_API_ORIGIN: ${NEXT_PUBLIC_API_ORIGIN:-}
+    environment:
+      API_ORIGIN: ${WEB_API_ORIGIN:-http://api:8000}
+    ports:
+      - '3000:3000'
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
   web:
     image: nginx
+    restart: unless-stopped
     ports:
-      - '5000:8888'
+      - '8080:8888'
     volumes:
       - ./html/:/usr/share/nginx/html/
       - ./services/nginx.conf:/etc/nginx/conf.d/nginx.conf
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --max-time, '5', 'http://127.0.0.1:8888/health/nginx']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
 
 volumes:
   postgres_data:

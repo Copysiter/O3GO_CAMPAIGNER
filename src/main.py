@@ -12,6 +12,7 @@ from core.config import settings
 from db.init_db import init_db
 from api.v1.api_router import api_router
 from api.ext.v1.api_router import api_router as ext_api_router
+from api.health import router as health_router
 
 from middlewares.http import HttpLoggingMiddleware
 
@@ -42,6 +43,7 @@ def init_app() -> FastAPI:
 
     app.add_middleware(HttpLoggingMiddleware)
 
+    app.include_router(health_router)
     app.include_router(api_router, prefix=settings.API_VERSION_PREFIX)
 
     ext_api = FastAPI(

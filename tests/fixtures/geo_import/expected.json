@@ -1,0 +1,84 @@
+{
+  "template": "Здравствуйте, {field_1}! Ваше предложение: {field_2}",
+  "zip_message": "Здравствуйте!\nОбщее предложение для всех получателей: https://example.test/offer/a\nВторая ссылка не участвует в сводке: https://example.test/ignored\n",
+  "rows": 7,
+  "unique_phones": 6,
+  "campaign_counts": {
+    "RU": 3,
+    "KZ": 2,
+    "IN": 2
+  },
+  "tabular_report": [
+    {
+      "geo": "RU",
+      "link": "https://example.test/offer/a",
+      "count": 1
+    },
+    {
+      "geo": "RU",
+      "link": "https://example.test/offer/b",
+      "count": 1
+    },
+    {
+      "geo": "KZ",
+      "link": "https://example.test/offer/a",
+      "count": 2
+    },
+    {
+      "geo": "IN",
+      "link": "https://example.test/offer/a",
+      "count": 1
+    },
+    {
+      "geo": "IN",
+      "link": "https://example.test/offer/b",
+      "count": 1
+    }
+  ],
+  "zip_report": [
+    {
+      "geo": "RU",
+      "link": "https://example.test/offer/a",
+      "count": 2
+    },
+    {
+      "geo": "KZ",
+      "link": "https://example.test/offer/a",
+      "count": 2
+    },
+    {
+      "geo": "IN",
+      "link": "https://example.test/offer/a",
+      "count": 2
+    }
+  ],
+  "invalid_zip": {
+    "valid_rows": 11,
+    "invalid_rows": 4,
+    "ignored_files": [
+      "ignored.csv"
+    ],
+    "phones": [
+      "79991234567",
+      "77011234567",
+      "919876543210",
+      "79991234567",
+      "79991234568",
+      "77021234567",
+      "919876543211",
+      "79991234567",
+      "79991234567",
+      "77011234567",
+      "77011234567"
+    ]
+  },
+  "phones": [
+    "79991234567",
+    "77011234567",
+    "919876543210",
+    "79991234567",
+    "79991234568",
+    "77021234567",
+    "919876543211"
+  ]
+}

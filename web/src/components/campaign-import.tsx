@@ -6,24 +6,10 @@ import type {
   CampaignImportPreview,
   CampaignImportUpload,
 } from "@/lib/api";
+import { importFieldNames, initialImportMappings } from "@/lib/campaign-import-mapping";
 import { useI18n } from "@/lib/i18n";
 import { ErrorBox } from "./common";
 import { Checkbox } from "./ui/checkbox";
-
-const fieldNames = ["dst_addr", "field_1", "field_2", "field_3", "field_4", "field_5"];
-
-export function initialImportMappings(upload: CampaignImportUpload): CampaignImportMapping[] {
-  return (upload.sources || []).map((source) => {
-    const columns = source.column_count || Math.max(1, ...source.sample_rows.map((row) => row.length));
-    return {
-      source_id: source.id,
-      data_fields: upload.format === "zip"
-        ? { dst_addr: 0, field_1: null, field_2: null, field_3: null, field_4: null, field_5: null }
-        : source.suggested_fields || Object.fromEntries(fieldNames.map((key, index) => [key, index < columns ? index : null])),
-      skip_rows: upload.format === "zip" ? 0 : source.suggested_skip_rows || 0,
-    };
-  });
-}
 
 export function CampaignImportFields({
   upload,
@@ -43,7 +29,7 @@ export function CampaignImportFields({
         <h3 className="text-sm font-medium">{t(zip ? "Номера из архива" : "Сопоставление колонок")}</h3>
         <p className="text-xs leading-relaxed text-form-caption">
           {t(zip
-            ? "TXT-списки объединены: один телефон на строке. Сообщение читается из text.txt или файла вида «BR text.txt», «BR_text.txt», «BR-text.txt». Точное text.txt имеет приоритет."
+            ? "TXT-файлы распознаются по содержимому: списки телефонов объединяются, а текст сообщения выбирается из файла без номеров. Телефон извлекается из начала строки. Колонки после него по порядку сохраняются в field_1…field_5."
             : "Выберите телефон и дополнительные поля для каждого листа. Заголовок можно исключить из получателей.")}
         </p>
       </div>
@@ -67,7 +53,7 @@ export function CampaignImportFields({
                   {t("Первая строка — названия колонок")}
                 </label>
                 <div className="form-flow form-flow-thirds">
-                  {fieldNames.map((key, fieldIndex) => {
+                  {importFieldNames.map((key, fieldIndex) => {
                     const label = fieldIndex === 0 ? t("Колонка телефона") : t("Колонка поля {index}", { index: fieldIndex });
                     return (
                       <label key={key} className="form-field min-w-0">
