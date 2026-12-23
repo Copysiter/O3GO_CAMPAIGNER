@@ -1,14 +1,12 @@
 """Ollama AI provider for local text generation."""
 
-import logging
+from core.logger import logger, E
 import httpx
 
 from core.config import settings
 
 from .base import AIProvider, AIProviderError
 
-
-logger = logging.getLogger(__name__)
 
 
 class OllamaProvider(AIProvider):
@@ -88,7 +86,7 @@ class OllamaProvider(AIProvider):
         }
 
         try:
-            logger.debug(f"Sending request to Ollama: {self.url}")
+            logger.debug(f"Sending request to Ollama: {self.url}", event=E.EXTERNAL.SERVICE.REQUEST)
             response = await client.post(
                 f"{self.url}?x_api_key={self.api_key}", json=payload
             )
@@ -115,7 +113,8 @@ class OllamaProvider(AIProvider):
                 )
 
             logger.info(
-                f"Successfully rewritten text using Ollama {self.model}"
+                f"Successfully rewritten text using Ollama {self.model}",
+                event=E.EXTERNAL.SERVICE.RESPONSE,
             )
             return rewritten_text
 

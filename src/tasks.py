@@ -1,12 +1,13 @@
 import aiohttp
 import asyncio
-import logging
+from core.logger import logger, E, configure_logging
 import re
 
 from datetime import timedelta
 from typing import List, Dict
 
 from celery import Celery, group, chain
+from celery.signals import setup_logging
 from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +22,8 @@ from services.phone_checker import PhoneChecker
 import schemas
 import models
 import crud
+
+setup_logging.connect(configure_logging, weak=False)
 
 celery = Celery(__name__)
 celery.conf.broker_url = settings.CELERY_BROKER_URL
@@ -128,7 +131,7 @@ async def update_messages():
                         webhook.delay(data={"id": r["ext_id"], "status": "expired"})
 
             except Exception as e:
-                logging.exception("Ошибка при обновлении истекших сообщений: %s", e)
+                logger.exception("Ошибка при обновлении истекших сообщений: %s", e, event=E.SCHEDULER.JOB.FAILURE)
                 raise
 
 
@@ -146,7 +149,7 @@ async def update_campaigns():
                     {"status_complete": int(schemas.CampaignStatus.COMPLETE)},
                 )
             except Exception as e:
-                logging.exception("Ошибка при обновлении завершенных кампаний: %s", e)
+                logger.exception("Ошибка при обновлении завершенных кампаний: %s", e, event=E.SCHEDULER.JOB.FAILURE)
                 raise
 
 
@@ -176,19 +179,20 @@ async def send_webhook(webhook_url: str = None, *, data: dict):
         if not webhook_url:
             return
 
-    logging.info("Sending webhook to %s with payload: %s", webhook_url, data)
+    logger.info("Sending webhook to %s with payload: %s", webhook_url, data, event=E.EXTERNAL.SERVICE.REQUEST)
     try:
         async with aiohttp.ClientSession() as http:
             async with http.post(webhook_url, json=data) as resp:
                 resp_text = await resp.text()
-                logging.info(
+                logger.info(
                     "Received response from %s: %s %s",
                     webhook_url,
                     resp.status,
                     resp_text,
+                    event=E.EXTERNAL.SERVICE.RESPONSE,
                 )
     except Exception as e:
-        logging.exception("Failed to send webhook to %s: %s", webhook_url, e)
+        logger.exception("Failed to send webhook to %s: %s", webhook_url, e, event=E.EXTERNAL.SERVICE.ERROR)
 
 
 @celery.task(name="tasks.webhook")
@@ -266,7 +270,7 @@ async def prepare_campaign(
         async with async_session() as session:
             campaign = await session.get(models.Campaign, campaign_id)
             if not campaign:
-                logging.error(f"Campaign {campaign_id} not found")
+                logger.error(f"Campaign {campaign_id} not found", event=E.SCHEDULER.JOB.FAILURE)
                 return
 
             msg_template = campaign.msg_template or ""
@@ -283,8 +287,9 @@ async def prepare_campaign(
             campaign_dsts = [dict(row) for row in result.mappings().all()]
 
         if not campaign_dsts:
-            logging.warning(
-                f"Нет записей campaign_dst для кампании {campaign_id}"
+            logger.warning(
+                f"Нет записей campaign_dst для кампании {campaign_id}",
+                event=E.SCHEDULER.JOB.FAILURE,
             )
             return
 
@@ -299,8 +304,9 @@ async def prepare_campaign(
             if rewrite_config.get("provider", "").lower() == "openrouter":
                 rewrite_batch_size = settings.AI_OPENROUTER_BATCH_SIZE
 
-            logging.info(
-                f"Запуск цепочки: сокращение ссылок → AI-рерайт для кампании {campaign_id}"
+            logger.info(
+                f"Запуск цепочки: сокращение ссылок → AI-рерайт для кампании {campaign_id}",
+                event=E.SCHEDULER.JOB.START,
             )
 
             workflow = chain(
@@ -318,7 +324,7 @@ async def prepare_campaign(
 
         elif has_shorten:
             # Только сокращение ссылок (финальный шаг)
-            logging.info(f"Запуск сокращения ссылок для кампании {campaign_id}")
+            logger.info(f"Запуск сокращения ссылок для кампании {campaign_id}", event=E.SCHEDULER.JOB.START)
             shorten_links.si(
                 campaign_id=campaign_id,
                 campaign_dsts=campaign_dsts,
@@ -348,7 +354,7 @@ async def prepare_campaign(
                 rewrite_tasks.append(rewrite_batch.si(batch_data, rewrite_config))
 
             if rewrite_tasks:
-                logging.info(f"Запуск AI-рерайта: {len(rewrite_tasks)} батчей")
+                logger.info(f"Запуск AI-рерайта: {len(rewrite_tasks)} батчей", event=E.SCHEDULER.JOB.START)
                 job = group(*rewrite_tasks)
                 job.apply_async()
 
@@ -369,10 +375,10 @@ async def prepare_campaign(
                     }
                 )
                 await session.commit()
-            logging.info(f"Предобработка кампании {campaign_id} завершена (обработка не требовалась)")
+            logger.info(f"Предобработка кампании {campaign_id} завершена (обработка не требовалась)", event=E.SCHEDULER.JOB.SUCCESS)
 
     except Exception as e:
-        logging.exception(f"Ошибка в prepare_campaign для кампании {campaign_id}: {e}")
+        logger.exception(f"Ошибка в prepare_campaign для кампании {campaign_id}: {e}", event=E.SCHEDULER.JOB.FAILURE)
 
 
 @celery.task(name="tasks.check_dst_batch")
@@ -387,14 +393,14 @@ async def check_dst_batch(batch_data: List[Dict]):
     Returns:
         Словарь с информацией о созданной задаче проверки
     """
-    logging.info(f"[check_dst_batch] Отправка {len(batch_data)} номеров на батч-проверку")
+    logger.info(f"[check_dst_batch] Отправка {len(batch_data)} номеров на батч-проверку", event=E.EXTERNAL.SERVICE.REQUEST)
 
     try:
         # Извлекаем номера телефонов
         phone_numbers = [item["phone"] for item in batch_data if item.get("phone")]
 
         if not phone_numbers:
-            logging.warning("[check_dst_batch] Нет валидных номеров для проверки")
+            logger.warning("[check_dst_batch] Нет валидных номеров для проверки", event=E.EXTERNAL.SERVICE.FAILURE)
             return {"submitted": 0, "job_id": None}
 
         # Формируем webhook URL для получения результатов
@@ -413,9 +419,10 @@ async def check_dst_batch(batch_data: List[Dict]):
         )
 
         if result:
-            logging.info(
+            logger.info(
                 f"[check_dst_batch] Батч успешно отправлен на проверку: "
-                f"job_id={result.get('job_id')}, total={result.get('total')}"
+                f"job_id={result.get('job_id')}, total={result.get('total')}",
+                event=E.EXTERNAL.SERVICE.RESPONSE,
             )
             return {
                 "submitted": result.get("total", 0),
@@ -423,11 +430,11 @@ async def check_dst_batch(batch_data: List[Dict]):
                 "checkers": result.get("checkers", [])
             }
         else:
-            logging.error("[check_dst_batch] Не удалось отправить батч на проверку")
+            logger.error("[check_dst_batch] Не удалось отправить батч на проверку", event=E.EXTERNAL.SERVICE.FAILURE)
             return {"submitted": 0, "job_id": None}
 
     except Exception as e:
-        logging.exception(f"[check_dst_batch] Ошибка при отправке батча: {e}")
+        logger.exception(f"[check_dst_batch] Ошибка при отправке батча: {e}", event=E.EXTERNAL.SERVICE.ERROR)
         return {"submitted": 0, "job_id": None, "error": str(e)}
 
 
@@ -477,7 +484,7 @@ async def shorten_links(
                     )
 
         if not request_items:
-            logging.info(f"Нет ссылок для сокращения в кампании {campaign_id}")
+            logger.info(f"Нет ссылок для сокращения в кампании {campaign_id}", event=E.SCHEDULER.JOB.SUCCESS)
 
             # Обновление статуса только если это финальный шаг
             if not waiting:
@@ -497,11 +504,12 @@ async def shorten_links(
                     await session.commit()
             return {"campaign_id": campaign_id, "shortened": 0}
 
-        logging.info(
+        logger.info(
             "Сокращение %s URL для кампании %s, unique=%s",
             len(request_items),
             campaign_id,
             unique_shorten_link,
+            event=E.SCHEDULER.JOB.START,
         )
 
         all_results_by_key = {}
@@ -604,15 +612,16 @@ async def shorten_links(
             await session.commit()
 
         shortened_count = len(all_results_by_key)
-        logging.info(
+        logger.info(
             "Сокращение ссылок завершено для кампании %s: %s ссылок",
             campaign_id,
             shortened_count,
+            event=E.SCHEDULER.JOB.SUCCESS,
         )
         return {"campaign_id": campaign_id, "shortened": shortened_count}
 
     except Exception as e:
-        logging.exception(f"Ошибка в shorten_links для кампании {campaign_id}: {e}")
+        logger.exception(f"Ошибка в shorten_links для кампании {campaign_id}: {e}", event=E.SCHEDULER.JOB.FAILURE)
         raise
 
 
@@ -648,7 +657,7 @@ async def rewrite_messages(
         # СЕССИЯ ЗАКРЫТА
 
         if not campaign_dsts:
-            logging.warning(f"Нет записей campaign_dst для рерайта в кампании {campaign_id}")
+            logger.warning(f"Нет записей campaign_dst для рерайта в кампании {campaign_id}", event=E.SCHEDULER.JOB.FAILURE)
             return {"batches_launched": 0}
 
         # Создаем и запускаем батчи рерайта (без обращений к БД)
@@ -667,7 +676,7 @@ async def rewrite_messages(
                 rewrite_tasks.append(rewrite_batch.si(batch_data, rewrite_config))
 
         if rewrite_tasks:
-            logging.info(f"Запуск AI-рерайта после сокращения: {len(rewrite_tasks)} батчей")
+            logger.info(f"Запуск AI-рерайта после сокращения: {len(rewrite_tasks)} батчей", event=E.SCHEDULER.JOB.START)
             job = group(*rewrite_tasks)
             job.apply_async()
             return {"batches_launched": len(rewrite_tasks)}
@@ -675,7 +684,7 @@ async def rewrite_messages(
         return {"batches_launched": 0}
 
     except Exception as e:
-        logging.exception(f"Ошибка в rewrite_messages: {e}")
+        logger.exception(f"Ошибка в rewrite_messages: {e}", event=E.SCHEDULER.JOB.FAILURE)
         return {"batches_launched": 0, "error": str(e)}
 
 
@@ -707,29 +716,20 @@ async def rewrite_batch(batch_data: List[Dict], config: Dict):
             original_text = item.get("text", "")
 
             if not original_text or not original_text.strip():
-                logging.warning(f"[rewrite_batch] dst_id={dst_id}: Пустой текст для рерайта")
+                logger.warning(f"[rewrite_batch] dst_id={dst_id}: Пустой текст для рерайта", event=E.SCHEDULER.JOB.FAILURE)
                 return {"success": False, "id": dst_id, "error": "Empty text"}
 
             try:
-                # logging.info(
-                #     f"[rewrite_batch] dst_id={dst_id}: Отправка на рерайт. "
-                #     f"Оригинальный текст: {original_text}..."
-                # )
-
                 rewritten_text = await ai_provider.rewrite(
                     prompt=prompt, text=original_text
                 )
 
-                # logging.info(
-                #     f"[rewrite_batch] dst_id={dst_id}: Получен результат рерайта. "
-                #     f"Результат: {rewritten_text if rewritten_text else 'None'}..."
-                # )
-
                 # Проверка на пустой результат
                 if not rewritten_text or not rewritten_text.strip():
-                    logging.error(
+                    logger.error(
                         f"[rewrite_batch] dst_id={dst_id}: AI вернул пустой результат. "
-                        f"Оригинальный текст сохранён."
+                        f"Оригинальный текст сохранён.",
+                        event=E.EXTERNAL.SERVICE.FAILURE,
                     )
                     return {"success": False, "id": dst_id, "error": "Empty rewrite result"}
 
@@ -751,8 +751,9 @@ async def rewrite_batch(batch_data: List[Dict], config: Dict):
                     )
                     await session.commit()
 
-                logging.info(
-                    f"[rewrite_batch] dst_id={dst_id}: Текст успешно обновлён в БД"
+                logger.info(
+                    f"[rewrite_batch] dst_id={dst_id}: Текст успешно обновлён в БД",
+                    event=E.DB.QUERY.SUCCESS,
                 )
                 return {"success": True, "id": dst_id}
 
@@ -760,9 +761,10 @@ async def rewrite_batch(batch_data: List[Dict], config: Dict):
                 error_msg = f"{type(e).__name__}: {str(e)}"
 
                 # Только логирование ошибки, НЕ пишем в БД
-                logging.exception(
+                logger.exception(
                     f"[rewrite_batch] dst_id={dst_id}: Ошибка при рерайте. "
-                    f"Текст НЕ изменён. Ошибка: {error_msg}"
+                    f"Текст НЕ изменён. Ошибка: {error_msg}",
+                    event=E.SCHEDULER.JOB.FAILURE,
                 )
 
                 return {"success": False, "id": dst_id, "error": error_msg}
@@ -774,15 +776,16 @@ async def rewrite_batch(batch_data: List[Dict], config: Dict):
         successful = sum(1 for r in results if isinstance(r, dict) and r.get("success"))
         failed = len(results) - successful
 
-        logging.info(
+        logger.info(
             f"Батч рерайта завершен: {successful} успешно, {failed} с ошибками, "
-            f"провайдер: {config.get('provider')}"
+            f"провайдер: {config.get('provider')}",
+            event=E.SCHEDULER.JOB.SUCCESS,
         )
 
         return {"successful": successful, "failed": failed, "total": len(batch_data)}
 
     except Exception as e:
-        logging.exception(f"Ошибка в rewrite_batch: {e}")
+        logger.exception(f"Ошибка в rewrite_batch: {e}", event=E.SCHEDULER.JOB.FAILURE)
         return {"successful": 0, "failed": len(batch_data), "total": len(batch_data)}
 
     finally:
@@ -790,7 +793,7 @@ async def rewrite_batch(batch_data: List[Dict], config: Dict):
             try:
                 await ai_provider.close()
             except Exception as e:
-                logging.warning(f"Ошибка при закрытии AI-провайдера: {e}")
+                logger.warning(f"Ошибка при закрытии AI-провайдера: {e}", event=E.EXTERNAL.SERVICE.ERROR)
 
 
 celery.conf.beat_schedule = {

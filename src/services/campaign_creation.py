@@ -2,7 +2,7 @@
 from collections import defaultdict
 from copy import deepcopy
 from datetime import datetime
-import logging
+from core.logger import logger, E
 
 from fastapi import HTTPException
 from sqlalchemy import insert, select, text
@@ -207,4 +207,4 @@ def dispatch_import_jobs(jobs, request, x_api_key):
                     for start in range(0, len(rows), settings.PHONE_CHECKER_BATCH_SIZE)
                 ]).apply_async()
         except Exception:
-            logging.exception("Could not schedule preparation for imported campaign %s", job["campaign_id"])
+            logger.exception("Could not schedule preparation for imported campaign %s", job["campaign_id"], event=E.SCHEDULER.JOB.ERROR)

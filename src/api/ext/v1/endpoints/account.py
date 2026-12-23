@@ -1,6 +1,6 @@
 import random
 import string
-import logging
+from core.logger import logger, E
 import aiofiles
 import uuid
 import time
@@ -71,9 +71,10 @@ async def _unlink_with_status(
             #     return {'code': '100', 'error': 'Task not found'}
             return {'code': '0'}
     except Exception as e:
-        logging.exception(
+        logger.exception(
             'Unlink account error'
-            f'{type(e).__name__}: {str(e)}'
+            f'{type(e).__name__}: {str(e)}',
+            event=E.SYSTEM.API.ERROR,
         )
         return {'code': '100', 'error': f'{type(e).__name__}: {e}'}
 
@@ -166,9 +167,10 @@ async def link_account(
                 'code': '0'
             }
     except Exception as e:
-        logging.exception(
+        logger.exception(
             'Link account error'
-            f'{type(e).__name__}: {str(e)}'
+            f'{type(e).__name__}: {str(e)}',
+            event=E.SYSTEM.API.ERROR,
         )
         return {'code': '100', 'error': f'{type(e).__name__}: {e}'}
 

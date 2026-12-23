@@ -3,6 +3,7 @@ x-worker: &worker
   restart: unless-stopped
   volumes:
     - ./src/:/app/
+    - ./log:/var/log/o3go_campaigner
   env_file:
     - ./.env
   environment: &worker-environment
@@ -71,8 +72,12 @@ services:
         hard: 65536
     volumes:
       - ./src/:/app/
+      - ./log:/var/log/o3go_campaigner
     env_file:
       - ./.env
+    environment:
+      LOG_PATH: /var/log/o3go_campaigner/app.log
+      PROJECT_INSTANCE_ID: api
     tty: true
     depends_on:
       db:
@@ -95,8 +100,12 @@ services:
     command: python -m celery -A tasks.celery beat --scheduler=beat_scheduler:HealthScheduler --loglevel=info
     volumes:
       - ./src/:/app/
+      - ./log:/var/log/o3go_campaigner
     env_file:
       - ./.env
+    environment:
+      LOG_PATH: /var/log/o3go_campaigner/celery-beat.log
+      PROJECT_INSTANCE_ID: celery-beat
     depends_on:
       db:
         condition: service_healthy
@@ -120,6 +129,8 @@ services:
     environment:
       <<: *worker-environment
       CELERY_WORKER_NAME: worker-critical
+      LOG_PATH: /var/log/o3go_campaigner/worker-critical.log
+      PROJECT_INSTANCE_ID: worker-critical
 
   worker-normal:
     <<: *worker
@@ -127,6 +138,8 @@ services:
     environment:
       <<: *worker-environment
       CELERY_WORKER_NAME: worker-normal
+      LOG_PATH: /var/log/o3go_campaigner/worker-normal.log
+      PROJECT_INSTANCE_ID: worker-normal
 
   worker-background:
     <<: *worker
@@ -134,6 +147,8 @@ services:
     environment:
       <<: *worker-environment
       CELERY_WORKER_NAME: worker-background
+      LOG_PATH: /var/log/o3go_campaigner/worker-background.log
+      PROJECT_INSTANCE_ID: worker-background
 
   worker-phone-check:
     <<: *worker
@@ -141,6 +156,8 @@ services:
     environment:
       <<: *worker-environment
       CELERY_WORKER_NAME: worker-phone-check
+      LOG_PATH: /var/log/o3go_campaigner/worker-phone-check.log
+      PROJECT_INSTANCE_ID: worker-phone-check
 
   worker-link-processing:
     <<: *worker
@@ -148,6 +165,8 @@ services:
     environment:
       <<: *worker-environment
       CELERY_WORKER_NAME: worker-link-processing
+      LOG_PATH: /var/log/o3go_campaigner/worker-link-processing.log
+      PROJECT_INSTANCE_ID: worker-link-processing
 
   worker-ai-rewrite:
     <<: *worker
@@ -155,6 +174,8 @@ services:
     environment:
       <<: *worker-environment
       CELERY_WORKER_NAME: worker-ai-rewrite
+      LOG_PATH: /var/log/o3go_campaigner/worker-ai-rewrite.log
+      PROJECT_INSTANCE_ID: worker-ai-rewrite
 
   # flower:
   #   image: mher/flower

@@ -1,14 +1,12 @@
 """OpenRouter AI provider for cloud text generation."""
 
-import logging
+from core.logger import logger, E
 import httpx
 
 from core.config import settings
 
 from .base import AIProvider, AIProviderError
 
-
-logger = logging.getLogger(__name__)
 
 
 class OpenRouterModelsError(Exception):
@@ -44,6 +42,7 @@ async def fetch_openrouter_models(api_key: str) -> list[dict]:
         logger.warning(
             "OpenRouter model catalog returned HTTP %s",
             exc.response.status_code,
+            event=E.EXTERNAL.SERVICE.FAILURE,
         )
         raise OpenRouterModelsError(
             "OpenRouter model catalog returned an error"
@@ -152,7 +151,8 @@ class OpenRouterProvider(AIProvider):
 
         try:
             logger.debug(
-                f"Sending request to OpenRouter: {self.model}"
+                f"Sending request to OpenRouter: {self.model}",
+                event=E.EXTERNAL.SERVICE.REQUEST,
             )
             response = await client.post(self.url, json=payload)
 
@@ -192,11 +192,13 @@ class OpenRouterProvider(AIProvider):
                 usage = result["usage"]
                 logger.info(
                     f"OpenRouter {self.model}: tokens used "
-                    f"{usage.get('total_tokens', 'unknown')}"
+                    f"{usage.get('total_tokens', 'unknown')}",
+                    event=E.EXTERNAL.SERVICE.RESPONSE,
                 )
 
             logger.info(
-                f"Successfully rewritten text using OpenRouter {self.model}"
+                f"Successfully rewritten text using OpenRouter {self.model}",
+                event=E.EXTERNAL.SERVICE.RESPONSE,
             )
             return rewritten_text
 

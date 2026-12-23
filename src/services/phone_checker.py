@@ -1,6 +1,6 @@
 """HTTP-клиент для сервиса проверки номеров телефонов (HS Checker)."""
 import httpx
-import logging
+from core.logger import logger, E
 from typing import Optional, Dict, List
 
 from core.config import settings
@@ -34,7 +34,7 @@ class PhoneChecker:
             }
             Или None в случае ошибки
         """
-        logging.info(f"[PhoneChecker] Проверка номера {phone_number} (timeout={self.timeout}s)")
+        logger.info(f"[PhoneChecker] Проверка номера {phone_number} (timeout={self.timeout}s)", event=E.EXTERNAL.SERVICE.REQUEST)
 
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             try:
@@ -51,27 +51,31 @@ class PhoneChecker:
                 data = response.json()
 
                 # Детальное логирование ответа
-                logging.info(
+                logger.info(
                     f"[PhoneChecker] {phone_number} → "
-                    f"success={data.get('success')}, score={data.get('score')}"
+                    f"success={data.get('success')}, score={data.get('score')}",
+                    event=E.EXTERNAL.SERVICE.RESPONSE,
                 )
 
                 return data
 
             except httpx.HTTPStatusError as e:
-                logging.error(
+                logger.error(
                     f"[PhoneChecker] HTTP {e.response.status_code} для {phone_number}: "
-                    f"{e.response.text}"
+                    f"{e.response.text}",
+                    event=E.EXTERNAL.SERVICE.FAILURE,
                 )
                 return None
             except httpx.TimeoutException:
-                logging.error(
-                    f"[PhoneChecker] Timeout для {phone_number} (>{self.timeout}s)"
+                logger.error(
+                    f"[PhoneChecker] Timeout для {phone_number} (>{self.timeout}s)",
+                    event=E.EXTERNAL.SERVICE.ERROR,
                 )
                 return None
             except Exception as e:
-                logging.exception(
-                    f"[PhoneChecker] Неожиданная ошибка для {phone_number}: {e}"
+                logger.exception(
+                    f"[PhoneChecker] Неожиданная ошибка для {phone_number}: {e}",
+                    event=E.EXTERNAL.SERVICE.ERROR,
                 )
                 return None
 
@@ -103,11 +107,11 @@ class PhoneChecker:
             Или None в случае ошибки
         """
         if not phone_numbers:
-            logging.warning("[PhoneChecker] Empty phone list provided")
+            logger.warning("[PhoneChecker] Empty phone list provided", event=E.EXTERNAL.SERVICE.FAILURE)
             return None
 
         if len(phone_numbers) > 600000:
-            logging.error(f"[PhoneChecker] Too many phones: {len(phone_numbers)} (max 600,000)")
+            logger.error(f"[PhoneChecker] Too many phones: {len(phone_numbers)} (max 600,000)", event=E.EXTERNAL.SERVICE.FAILURE)
             return None
 
         # Use defaults from settings
@@ -115,9 +119,10 @@ class PhoneChecker:
         window_size = window_size or settings.PHONE_CHECK_WEBHOOK_WINDOW_SIZE
         chunk_size = chunk_size or settings.PHONE_CHECK_WEBHOOK_CHUNK_SIZE
 
-        logging.info(
+        logger.info(
             f"[PhoneChecker] Starting batch check for {len(phone_numbers)} numbers, "
-            f"callback: {callback_url}, window_size: {window_size}"
+            f"callback: {callback_url}, window_size: {window_size}",
+            event=E.EXTERNAL.SERVICE.REQUEST,
         )
 
         async with httpx.AsyncClient(timeout=30) as client:  # Short timeout for submission
@@ -136,18 +141,20 @@ class PhoneChecker:
                 response.raise_for_status()
                 data = response.json()
 
-                logging.info(
+                logger.info(
                     f"[PhoneChecker] Batch job created: job_id={data.get('job_id')}, "
-                    f"total={data.get('total')}, checkers={data.get('checkers')}"
+                    f"total={data.get('total')}, checkers={data.get('checkers')}",
+                    event=E.EXTERNAL.SERVICE.RESPONSE,
                 )
 
                 return data
 
             except httpx.HTTPStatusError as e:
-                logging.error(
-                    f"[PhoneChecker] HTTP {e.response.status_code}: {e.response.text}"
+                logger.error(
+                    f"[PhoneChecker] HTTP {e.response.status_code}: {e.response.text}",
+                    event=E.EXTERNAL.SERVICE.FAILURE,
                 )
                 return None
             except Exception as e:
-                logging.exception(f"[PhoneChecker] Error creating batch job: {e}")
+                logger.exception(f"[PhoneChecker] Error creating batch job: {e}", event=E.EXTERNAL.SERVICE.ERROR)
                 return None

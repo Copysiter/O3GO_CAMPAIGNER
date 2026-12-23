@@ -1,7 +1,7 @@
 """
 Webhook-эндпоинт HS Phone Checker для получения результатов пакетной проверки.
 """
-import logging
+from core.logger import logger, E
 from typing import Dict, List, Any
 from fastapi import APIRouter, Query, HTTPException, BackgroundTasks
 from sqlalchemy import text
@@ -50,18 +50,20 @@ async def process_check_results(results: List[Dict]):
                     {"score": final_score, "phone": phone}
                 )
 
-                logging.debug(
-                    f"[HS Webhook] Обновлен телефон {phone} со score {final_score}"
+                logger.debug(
+                    f"[HS Webhook] Обновлен телефон {phone} со score {final_score}",
+                    event=E.DB.QUERY.SUCCESS,
                 )
 
             await session.commit()
 
-            logging.info(
-                f"[HS Webhook] Успешно обработано {len(results)} результатов"
+            logger.info(
+                f"[HS Webhook] Успешно обработано {len(results)} результатов",
+                event=E.SCHEDULER.JOB.SUCCESS,
             )
 
     except Exception as e:
-        logging.exception(f"[HS Webhook] Ошибка обработки результатов: {e}")
+        logger.exception(f"[HS Webhook] Ошибка обработки результатов: {e}", event=E.SCHEDULER.JOB.FAILURE)
 
 
 @router.post("/result")
@@ -88,20 +90,19 @@ async def receive_check_results(
     }
     """
     # Логирование входящих данных
-    # logging.info(f"[HS Webhook] Получен payload: {data}")
-
     # Проверка токена
     if not settings.PHONE_CHECKER_WEBHOOK_TOKEN or token != settings.PHONE_CHECKER_WEBHOOK_TOKEN:
-        logging.warning(f"[HS Webhook] Получен невалидный токен: {token}")
+        logger.warning(f"[HS Webhook] Получен невалидный токен: {token}", event=E.AUTH.LOGIN.INVALID_TOKEN)
         raise HTTPException(status_code=403, detail="Invalid token")
 
     job_id = data.get("job_id")
     status = data.get("status")
     results = data.get("results", [])
 
-    logging.info(
+    logger.info(
         f"[HS Webhook] Получен {status} callback для задачи {job_id}: "
-        f"{len(results)} результатов"
+        f"{len(results)} результатов",
+        event=E.SYSTEM.API.REQUEST,
     )
 
     # Обработка результатов в фоне для быстрого возврата 200
@@ -109,6 +110,6 @@ async def receive_check_results(
         background_tasks.add_task(process_check_results, results)
 
     if status == "completed":
-        logging.info(f"[HS Webhook] Задача {job_id} завершена")
+        logger.info(f"[HS Webhook] Задача {job_id} завершена", event=E.SCHEDULER.JOB.SUCCESS)
 
     return {"status": "ok", "processed": len(results)}

@@ -1,7 +1,7 @@
 import json
 import random
 import string
-import logging
+from core.logger import logger, E
 
 from datetime import datetime
 from typing import Any
@@ -131,7 +131,9 @@ async def get_messages(
             }]
         )
     except Exception as e:
-        print(type(e).__name__, e, sep=', ')
+        logger.exception(
+            "Android get message error: %s", e, event=E.SYSTEM.API.ERROR
+        )
         return schemas.AndroidMessageResponse(data=[])
 
 
@@ -199,9 +201,10 @@ async def set_message_status(
                         id=campaign_dst.id, status='sent'
                     )
                 except Exception as e:
-                    logging.exception(
+                    logger.exception(
                         'Android set status error (sent) '
-                        f'(campaign_dst: {campaign_dst.id}) - {type(e).__name__}: {e}'
+                        f'(campaign_dst: {campaign_dst.id}) - {type(e).__name__}: {e}',
+                        event=E.SYSTEM.API.ERROR,
                     )
 
             # 2) отметка как DELIVERED
@@ -212,9 +215,10 @@ async def set_message_status(
                         id=campaign_dst.id, status='delivered'
                     )
                 except Exception as e:
-                    logging.exception(
+                    logger.exception(
                         'Android set status error (delivered) '
-                        f'(campaign_dst: {campaign_dst.id}) - {type(e).__name__}: {e}'
+                        f'(campaign_dst: {campaign_dst.id}) - {type(e).__name__}: {e}',
+                        event=E.SYSTEM.API.ERROR,
                     )
 
             # 3) отметка как FAILED (Если текущий статус WAITING или SENT)
@@ -227,16 +231,17 @@ async def set_message_status(
                         id=campaign_dst.id, status='failed'
                     )
                 except Exception as e:
-                    logging.exception(
+                    logger.exception(
                         'Android set status error (failed) '
-                        f'(campaign_dst: {campaign_dst.id}) - {type(e).__name__}: {e}'
+                        f'(campaign_dst: {campaign_dst.id}) - {type(e).__name__}: {e}',
+                        event=E.SYSTEM.API.ERROR,
                     )
 
         return schemas.AndroidCodeResponse(code='0')
 
     except Exception as e:
         error = f'{type(e).__name__}: {e}'
-        logging.exception('Android set status error - %s', error)
+        logger.exception('Android set status error - %s', error, event=E.SYSTEM.API.ERROR)
         return schemas.AndroidCodeResponse(code='100', error=error)
 
 

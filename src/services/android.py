@@ -1,6 +1,6 @@
 """HTTP-клиент для внешнего API Android устройств."""
 import httpx
-import logging
+from core.logger import logger, E
 from typing import List
 
 from core.config import settings
@@ -35,8 +35,9 @@ class AndroidService:
                 return data
 
             except Exception as e:
-                logging.exception(
+                logger.exception(
                     f"Unexpected error external Android API "
-                    f"(get_device_options): {e}"
+                    f"(get_device_options): {e}",
+                    event=E.EXTERNAL.SERVICE.ERROR,
                 )
                 return []

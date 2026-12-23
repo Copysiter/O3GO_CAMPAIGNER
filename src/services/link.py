@@ -1,5 +1,5 @@
 import aiohttp
-import logging
+from core.logger import logger, E
 from typing import Any, Optional
 
 from core.config import settings
@@ -58,29 +58,32 @@ async def create_clicker_task(
                         json=payload,
                     ) as response:
                         if response.status != 200:
-                            logging.error(
+                            logger.error(
                                 "Clicker service returned status %s for campaign %s: %s",
                                 response.status,
                                 campaign_id,
                                 await response.text(),
+                                event=E.EXTERNAL.SERVICE.FAILURE,
                             )
                             return
 
                         result = await response.json()
             except Exception as e:
-                logging.error(
+                logger.error(
                     "Error calling clicker service for campaign %s: %s",
                     campaign_id,
                     e,
+                    event=E.EXTERNAL.SERVICE.ERROR,
                 )
                 return
 
             new_url = result.get("new_url")
             if not new_url:
-                logging.warning(
+                logger.warning(
                     "Clicker service did not return new_url for campaign %s: %s",
                     campaign_id,
                     result,
+                    event=E.EXTERNAL.SERVICE.FAILURE,
                 )
                 return
 
@@ -88,17 +91,19 @@ async def create_clicker_task(
             db.add(link)
             await db.commit()
 
-            logging.info(
+            logger.info(
                 "Created clicker task for campaign %s: %s -> %s",
                 campaign_id,
                 url,
                 new_url,
+                event=E.EXTERNAL.SERVICE.RESPONSE,
             )
     except Exception as e:
-        logging.exception(
+        logger.exception(
             "Error creating clicker task for campaign %s: %s",
             campaign_id,
             e,
+            event=E.EXTERNAL.SERVICE.ERROR,
         )
 
 
@@ -136,7 +141,7 @@ async def shorten(
                     )
                 raw_result = await response.json()
     except Exception as e:
-        logging.error("Error calling link shortening service: %s", e)
+        logger.error("Error calling link shortening service: %s", e, event=E.EXTERNAL.SERVICE.ERROR)
         raise
 
     if not isinstance(raw_result, list):

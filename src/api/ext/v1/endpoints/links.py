@@ -1,6 +1,6 @@
 from typing import Any, List
 import hashlib
-import logging
+from core.logger import logger, E
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,7 +9,6 @@ import crud
 import schemas
 
 
-logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -108,7 +107,8 @@ async def link_click_webhook(
     logger.info(
         f"Link clicks registered: success={result['success']}, "
         f"errors={result['errors']}, campaigns={list(result['link_counts'].keys())}, "
-        f"fake_campaigns={list(result['fakes'].keys())}"
+        f"fake_campaigns={list(result['fakes'].keys())}",
+        event=E.SYSTEM.API.RESPONSE,
     )
 
     return {

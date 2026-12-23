@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from contextlib import asynccontextmanager
 
-from core.logger import LOGGING   # noqa
+from core.logger import logger  # noqa: F401
 from core.config import settings
 
 from db.init_db import init_db
@@ -66,7 +66,7 @@ if __name__ == '__main__':
     uvicorn.run(
         'main:app',
         host=settings.PROJECT_HOST, port=settings.PROJECT_PORT,
-        workers=settings.ASGI_WORKERS, log_config=LOGGING,
+        workers=settings.ASGI_WORKERS, log_config=None,
         access_log=True, reload=False,
 
         proxy_headers=True,

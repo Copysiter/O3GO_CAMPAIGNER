@@ -1,6 +1,5 @@
 """Factory for creating AI providers."""
 
-import logging
 
 from typing import Any, Dict, Type
 
@@ -8,8 +7,6 @@ from .base import AIProvider, AIProviderError
 from .ollama import OllamaProvider
 from .openrouter import OpenRouterProvider
 
-
-logger = logging.getLogger(__name__)
 
 
 class AIProviderFactory:
